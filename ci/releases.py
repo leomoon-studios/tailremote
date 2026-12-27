@@ -1,5 +1,7 @@
 """Check final releases, synchronize the source mirror and publish builds."""
 import base64
+import hashlib
+import shutil
 import json
 import os
 from pathlib import Path
@@ -61,7 +63,8 @@ def check():
     else:
         api(f"repos/{repository}/git/refs/heads/upstream", "PATCH", {"sha": head, "force": True})
     own = api(f"repos/{repository}/releases/tags/{tag}", missing=True)
-    if final_release(own) and os.environ.get("FORCE_BUILD", "false") != "true":
+    if (final_release(own) and release_assets_complete(release, own)
+            and os.environ.get("FORCE_BUILD", "false") != "true"):
         print(f"{tag} is already published; mirror synchronized, build skipped.")
         output(build="false", tag=tag)
         return
@@ -81,21 +84,49 @@ def check():
     print(f"Building {tag} at {commit}; mirror force-aligned to {head}.")
 
 
+def release_assets_complete(upstream, own):
+    expected = {asset["name"] for asset in upstream.get("assets", [])}
+    actual = {asset["name"] for asset in own.get("assets", [])}
+    return expected | {"plain-token-input.patch"} == actual
+
+
+def prepare_assets(assets, version, upstream_names, patch):
+    aliases = {
+        **{f"TailRemote-{version}-{suffix}": f"TailRemote-{suffix}"
+           for suffix in ("arm64.dmg", "arm64.zip", "arm64.tar.xz", "windows-x64-setup.exe", "windows-x64.zip")},
+        f"tailremote_{version}_amd64.deb": "tailremote-amd64.deb",
+        f"tailremote_{version}_arm64.deb": "tailremote-arm64.deb",
+    }
+    arch = list(assets.glob("tailremote-*-x86_64.pkg.tar.zst"))
+    if len(arch) != 1:
+        raise RuntimeError("Expected exactly one versioned Arch package")
+    aliases[arch[0].name] = "tailremote-x86_64.pkg.tar.zst"
+    originals = sorted(path for path in assets.iterdir() if path.is_file())
+    for original, alias in aliases.items():
+        shutil.copyfile(assets / original, assets / alias)
+    checksum = lambda path: hashlib.sha256(path.read_bytes()).hexdigest() + "  " + path.name + "\n"
+    (assets / "SHA256SUMS.txt").write_text("".join(checksum(path) for path in originals), encoding="utf-8")
+    for alias in aliases.values():
+        (assets / (alias + ".sha256")).write_text(checksum(assets / alias), encoding="utf-8")
+    actual = {path.name for path in assets.iterdir() if path.is_file()}
+    if actual != set(upstream_names):
+        raise RuntimeError(f"Release assets differ from upstream: missing={set(upstream_names)-actual}, extra={actual-set(upstream_names)}")
+    shutil.copyfile(patch, assets / patch.name)
+
+
 def publish():
     repository, tag = os.environ["GITHUB_REPOSITORY"], os.environ["RELEASE_TAG"]
     assets = Path("artifacts")
-    for pattern in ("TailRemote-*-windows-x64-setup.exe", "TailRemote-*-windows-x64.zip",
-                    "tailremote-*-x86_64.pkg.tar.zst"):
-        if not list(assets.rglob(pattern)):
-            raise RuntimeError(f"Missing release artifact: {pattern}")
     patch = Path("patches/plain-token-input.patch")
+    upstream = api(f"repos/{UPSTREAM}/releases/tags/{tag}")
+    prepare_assets(assets, tag.removeprefix("v"), [asset["name"] for asset in upstream["assets"]], patch)
     notes = Path("release-notes.md")
     notes.write_text(
         f"TailRemote {tag} with a standard token input preserving the entered value.\n\n"
         f"Upstream source: https://github.com/{UPSTREAM}/tree/{os.environ['UPSTREAM_COMMIT']}\n"
         f"Automation and patch: https://github.com/{repository}/tree/{os.environ['AUTOMATION_COMMIT']}\n\n"
         "The attached patch is applied only during CI; upstream source remains unmodified.\n"
-        "Windows packages are unsigned. Install fork updates through your deployment tools; "
+        "Windows packages are unsigned; macOS packages are ad-hoc signed and not notarized. Install fork updates through your deployment tools; "
         "the built-in updater still uses official upstream releases.\n", encoding="utf-8")
     release = api(f"repos/{repository}/releases/tags/{tag}", missing=True)
     env = dict(os.environ, GH_REPO=repository)
@@ -103,7 +134,7 @@ def publish():
         subprocess.run(["gh", "release", "create", tag, "--verify-tag", "--draft",
                         "--title", f"TailRemote {tag} - leomoon-studios",
                         "--notes-file", str(notes)], check=True, env=env)
-    files = [str(path) for path in assets.rglob("*") if path.is_file()] + [str(patch)]
+    files = [str(path) for path in assets.rglob("*") if path.is_file()]
     subprocess.run(["gh", "release", "upload", tag, *files, "--clobber"], check=True, env=env)
     subprocess.run(["gh", "release", "edit", tag, "--draft=false", "--prerelease=false",
                     "--latest", "--notes-file", str(notes)], check=True, env=env)
