@@ -232,13 +232,13 @@ jobs:
       - name: Checkout automation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1; Node.js 24
         with:
-          path: source/automation
+          path: automation
           persist-credentials: false
       - name: Checkout clean source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1; Node.js 24
         with:
           ref: upstream
-          path: source/source
+          path: source
           fetch-depth: 0
           persist-credentials: false
       - name: Synchronize source and apply tested UI patch
