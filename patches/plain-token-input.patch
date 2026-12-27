@@ -120,7 +120,7 @@ index 473b153..f3502f9 100644
        await load();
      } catch {
 diff --git i/web/style.css w/web/style.css
-index 3e3123b..1260bbb 100644
+index 3e3123b..8c3071b 100644
 --- i/web/style.css
 +++ w/web/style.css
 @@ -276,36 +276,15 @@ body.view-mode {
@@ -157,7 +157,7 @@ index 3e3123b..1260bbb 100644
 -  .authCode input { transition: none; }
 -  .authForm.invalid .authCode, .authForm.invalid #unlockInput { animation: none; }
 +  .authForm.invalid #authToken,
-+  .authForm.invalid #unlockInput { animation: none; }
++  .authForm.invalid #unlockInput { animation: none !important; }
  }
 +#authSubmit,
  #unlockSubmit {
@@ -173,7 +173,15 @@ index 3e3123b..1260bbb 100644
  #unlockSubmit:hover:not(:disabled) {
    background: #1d4ed8;
    border-color: #60a5fa;
-@@ -338,7 +319,9 @@ body.view-mode {
+@@ -326,6 +307,7 @@ body.view-mode {
+   font-size: 12px;
+   color: #fca5a5;
+ }
++#authToken,
+ #unlockInput {
+   box-sizing: border-box;
+   width: 100%;
+@@ -338,7 +320,9 @@ body.view-mode {
    font: inherit;
    outline: none;
  }

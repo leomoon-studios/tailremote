@@ -23,6 +23,8 @@ function node(id) {
   });
   return nodes.get(id);
 }
+const css = fs.readFileSync(path.join(root, 'web/style.css'), 'utf8');
+assert.match(css, /#authToken,\s*#unlockInput\s*\{/);
 const submissions = [];
 const context = {
   $: node,
