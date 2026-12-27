@@ -30,104 +30,112 @@ jobs:
       commit: ${{ steps.release.outputs.commit }}
       esbuild: ${{ steps.release.outputs.esbuild }}
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        persist-credentials: false
-    - name: Test release decisions
-      run: python -m unittest discover -s tests -v
-    - name: Check final release and synchronize mirror
-      id: release
-      env:
-        GH_TOKEN: ${{ github.token }}
-        FORCE_BUILD: ${{ inputs.force || false }}
-      run: python ci/releases.py check
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test release decisions
+        run: python -m unittest discover -s tests -v
+      - name: Check final release and synchronize mirror
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_BUILD: ${{ inputs.force || false }}
+        run: python ci/releases.py check
   windows:
     name: Build Windows x64
     runs-on: windows-latest
     steps:
-    - &id001
-      name: Checkout automation
-      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        path: automation
-        persist-credentials: false
-    - &id002
-      name: Checkout clean source
-      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        ref: upstream
-        path: source
-        fetch-depth: 0
-        persist-credentials: false
-    - name: Synchronize source and apply tested UI patch
-      shell: pwsh
-      run: 'python ../automation/ci/prepare_source.py --source . --tag "$env:RELEASE_TAG" --commit "$env:UPSTREAM_COMMIT" --patch ../automation/patches/plain-token-input.patch
-
-        if ($LASTEXITCODE -ne 0) { throw "Source preparation failed" }
-
-        node ../automation/tests/token-input.cjs .
-
-        if ($LASTEXITCODE -ne 0) { throw "Token input regression failed" }
-
-        '
-    - name: Cache Mbed TLS (Windows x64)
-      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-      with:
-        path: source/tailrtc/.deps/mbedtls-min
-        key: mbedtls-win-x64-${{ hashFiles('source/tailrtc/scripts/build_mbedtls_min.ps1', 'source/tailrtc/third_party/mbedtls_tailrtc_config.h',
-          'source/tailrtc/third_party/cng_alt/**') }}
-    - name: Install esbuild for AST web minification
-      shell: pwsh
-      run: "npm install -g --ignore-scripts \"esbuild@$env:ESBUILD_VERSION\" terser@5.44.1\n$npmRoot = (npm root -g).Trim()\n$resolved = $null\n\
-        foreach ($cand in @(\n  (Join-Path $npmRoot 'esbuild\\node_modules\\@esbuild\\win32-x64\\esbuild.exe'),\n  (Join-Path $npmRoot '@esbuild\\\
-        win32-x64\\esbuild.exe')\n)) {\n  if (Test-Path -LiteralPath $cand) {\n    $resolved = $cand\n    break\n  }\n}\nif (-not $resolved) {\
-        \ throw \"Pinned esbuild binary not found under $npmRoot\" }\n$actual = (& $resolved --version).Trim()\nif ($actual -ne $env:ESBUILD_VERSION)\
-        \ { throw \"Expected esbuild $env:ESBUILD_VERSION, got $actual\" }\n\"ESBUILD_PATH=$resolved\" >> $env:GITHUB_ENV\n"
-    - name: Resolve build version
-      id: meta
-      shell: pwsh
-      run: '"version=$env:RELEASE_VERSION" >> $env:GITHUB_OUTPUT
-
-        "cache=$env:RUNNER_TEMP/TailRemoteBuild" >> $env:GITHUB_OUTPUT
-
-        '
-    - name: Build unsigned Windows x64 binaries and tests
-      id: build
-      shell: pwsh
-      run: "$out = (& ./windows/build.ps1 -Architecture x64 -Version \"${{ steps.meta.outputs.version }}\" -Cache \"${{ steps.meta.outputs.cache\
-        \ }}\" -UnitTests -HttpTests | Select-Object -Last 1)\nif (-not (Test-Path -LiteralPath (Join-Path $out 'TailRemote.exe'))) {\n  throw\
-        \ \"TailRemote.exe not found in $out\"\n}\n\"out_dir=$out\" >> $env:GITHUB_OUTPUT\n\"build_dir=$(Split-Path -Parent $out)\" >> $env:GITHUB_OUTPUT\n"
-    - name: Run Windows unit and HTTP contract tests
-      shell: pwsh
-      run: "python -m pip install --disable-pip-version-check -r windows/requirements-release.txt\nif ($LASTEXITCODE -ne 0) { throw 'Windows release\
-        \ dependency installation failed' }\nctest --test-dir \"${{ steps.build.outputs.build_dir }}\" -C Release --output-on-failure\nif ($LASTEXITCODE\
-        \ -ne 0) { throw 'Windows unit tests failed' }\n$httpHost = Join-Path \"${{ steps.build.outputs.out_dir }}\" 'tailremote-http-test.exe'\n\
-        if (-not (Test-Path -LiteralPath $httpHost)) {\n  throw \"tailremote-http-test.exe not found at $httpHost\"\n}\npython tests/windows/test_http_contract.py\
-        \ --host \"$httpHost\"\nif ($LASTEXITCODE -ne 0) { throw 'Windows HTTP contract tests failed' }\n"
-    - name: Package unsigned Windows x64 release artifacts
-      shell: pwsh
-      run: './windows/release.ps1 -Architecture x64 -Version "${{ steps.meta.outputs.version }}" -Cache "${{ steps.meta.outputs.cache }}" -SkipBuild
-
-        python windows/tests/verify_packaged_release.py "dist/TailRemote-${{ steps.meta.outputs.version }}-windows-x64-setup.exe" "dist/TailRemote-${{
-        steps.meta.outputs.version }}-windows-x64.zip"
-
-        if ($LASTEXITCODE -ne 0) { throw ''Windows packaged release verification failed'' }
-
-        '
-    - name: Upload unsigned Windows x64 packages
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: windows-x64-unsigned-packages
-        path: 'source/dist/TailRemote-${{ steps.meta.outputs.version }}-windows-x64.zip
-
-          source/dist/TailRemote-${{ steps.meta.outputs.version }}-windows-x64-setup.exe
-
-          '
-        if-no-files-found: error
+      - name: Checkout automation
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: automation
+          persist-credentials: false
+      - name: Checkout clean source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: upstream
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Synchronize source and apply tested UI patch
+        shell: pwsh
+        run: |
+          python ../automation/ci/prepare_source.py --source . --tag "$env:RELEASE_TAG" --commit "$env:UPSTREAM_COMMIT" --patch ../automation/patches/plain-token-input.patch
+          if ($LASTEXITCODE -ne 0) { throw "Source preparation failed" }
+          node ../automation/tests/token-input.cjs .
+          if ($LASTEXITCODE -ne 0) { throw "Token input regression failed" }
+      - name: Cache Mbed TLS (Windows x64)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: source/tailrtc/.deps/mbedtls-min
+          key: mbedtls-win-x64-${{ hashFiles('source/tailrtc/scripts/build_mbedtls_min.ps1', 'source/tailrtc/third_party/mbedtls_tailrtc_config.h', 'source/tailrtc/third_party/cng_alt/**')
+            }}
+      - name: Install esbuild for AST web minification
+        shell: pwsh
+        run: |
+          npm install -g --ignore-scripts "esbuild@$env:ESBUILD_VERSION" terser@5.44.1
+          $npmRoot = (npm root -g).Trim()
+          $resolved = $null
+          foreach ($cand in @(
+            (Join-Path $npmRoot 'esbuild\node_modules\@esbuild\win32-x64\esbuild.exe'),
+            (Join-Path $npmRoot '@esbuild\win32-x64\esbuild.exe')
+          )) {
+            if (Test-Path -LiteralPath $cand) {
+              $resolved = $cand
+              break
+            }
+          }
+          if (-not $resolved) { throw "Pinned esbuild binary not found under $npmRoot" }
+          $actual = (& $resolved --version).Trim()
+          if ($actual -ne $env:ESBUILD_VERSION) { throw "Expected esbuild $env:ESBUILD_VERSION, got $actual" }
+          "ESBUILD_PATH=$resolved" >> $env:GITHUB_ENV
+      - name: Resolve build version
+        id: meta
+        shell: pwsh
+        run: |
+          "version=$env:RELEASE_VERSION" >> $env:GITHUB_OUTPUT
+          "cache=$env:RUNNER_TEMP/TailRemoteBuild" >> $env:GITHUB_OUTPUT
+      - name: Build unsigned Windows x64 binaries and tests
+        id: build
+        shell: pwsh
+        run: |
+          $out = (& ./windows/build.ps1 -Architecture x64 -Version "${{ steps.meta.outputs.version }}" -Cache "${{ steps.meta.outputs.cache }}" -UnitTests -HttpTests | Select-Object -Last 1)
+          if (-not (Test-Path -LiteralPath (Join-Path $out 'TailRemote.exe'))) {
+            throw "TailRemote.exe not found in $out"
+          }
+          "out_dir=$out" >> $env:GITHUB_OUTPUT
+          "build_dir=$(Split-Path -Parent $out)" >> $env:GITHUB_OUTPUT
+      - name: Run Windows unit and HTTP contract tests
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check -r windows/requirements-release.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Windows release dependency installation failed' }
+          ctest --test-dir "${{ steps.build.outputs.build_dir }}" -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw 'Windows unit tests failed' }
+          $httpHost = Join-Path "${{ steps.build.outputs.out_dir }}" 'tailremote-http-test.exe'
+          if (-not (Test-Path -LiteralPath $httpHost)) {
+            throw "tailremote-http-test.exe not found at $httpHost"
+          }
+          python tests/windows/test_http_contract.py --host "$httpHost"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows HTTP contract tests failed' }
+      - name: Package unsigned Windows x64 release artifacts
+        shell: pwsh
+        run: |
+          ./windows/release.ps1 -Architecture x64 -Version "${{ steps.meta.outputs.version }}" -Cache "${{ steps.meta.outputs.cache }}" -SkipBuild
+          python windows/tests/verify_packaged_release.py "dist/TailRemote-${{ steps.meta.outputs.version }}-windows-x64-setup.exe" "dist/TailRemote-${{ steps.meta.outputs.version }}-windows-x64.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows packaged release verification failed' }
+      - name: Upload unsigned Windows x64 packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-x64-unsigned-packages
+          path: |
+            source/dist/TailRemote-${{ steps.meta.outputs.version }}-windows-x64.zip
+            source/dist/TailRemote-${{ steps.meta.outputs.version }}-windows-x64-setup.exe
+          if-no-files-found: error
     needs: prepare
     permissions:
       contents: read
-    env: &id003
+    env:
       RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       UPSTREAM_COMMIT: ${{ needs.prepare.outputs.commit }}
@@ -143,60 +151,65 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
-    - name: Install Arch build dependencies
-      run: "pacman -Syu --noconfirm --needed \\\n  git cmake ninja pkgconf libdrm wayland wayland-protocols libpipewire libei wl-clipboard \\\n\
-        \  curl openssl bzip2 tar zstd python nodejs npm x264\nnpm install --prefix /opt/tailremote-esbuild --no-save --ignore-scripts \"esbuild@${ESBUILD_VERSION}\"\
-        \ terser@5.44.1\nESBUILD_BIN=\"/opt/tailremote-esbuild/node_modules/@esbuild/linux-x64/bin/esbuild\"\n[[ -x \"$ESBUILD_BIN\" ]] || { echo\
-        \ \"::error::Pinned esbuild binary not found at $ESBUILD_BIN\"; exit 1; }\nACTUAL_VER=\"$(\"$ESBUILD_BIN\" --version)\"\n[[ \"$ACTUAL_VER\"\
-        \ == \"$ESBUILD_VERSION\" ]] || { echo \"::error::Expected esbuild ${ESBUILD_VERSION}, got ${ACTUAL_VER}\"; exit 1; }\nESBUILD_DIR=/opt/tailremote-esbuild\n\
-        chmod -R a+rX /opt/tailremote-esbuild\necho \"ESBUILD_PATH=$ESBUILD_BIN\" >> \"$GITHUB_ENV\"\necho \"TERSER_PATH=$ESBUILD_DIR/node_modules/.bin/terser\"\
-        \ >> \"$GITHUB_ENV\"\n"
-      working-directory: ${{ github.workspace }}
-    - *id001
-    - *id002
-    - name: Synchronize source and apply tested UI patch
-      run: 'python ../automation/ci/prepare_source.py --source . --tag "$RELEASE_TAG" --commit "$UPSTREAM_COMMIT" --patch ../automation/patches/plain-token-input.patch
-
-        node ../automation/tests/token-input.cjs .
-
-        '
-    - name: Build Arch package
-      env:
-        VERSION: ${{ needs.prepare.outputs.version }}
-      run: 'PKGVER="${VERSION//-/_}"
-
-        useradd -m builder
-
-        WORK_DIR="/tmp/tailremote-arch-pkg"
-
-        mkdir -p "$WORK_DIR" dist
-
-        cp linux/packaging/arch/PKGBUILD linux/packaging/arch/tailremote.install "$WORK_DIR/"
-
-        sed -i "s/^pkgver=.*/pkgver=${PKGVER}/" "$WORK_DIR/PKGBUILD"
-
-        chown -R builder:builder "$WORK_DIR"
-
-        chmod -R a+rX "$PWD"
-
-        echo ''COMPRESSZST=(zstd -c -T0 -19 -)'' >> /etc/makepkg.conf
-
-        su - builder -c "cd ''$WORK_DIR'' && TAILREMOTE_SRC_DIR=''$PWD'' ESBUILD_PATH=''$ESBUILD_PATH'' ESBUILD_VERSION=''$ESBUILD_VERSION'' makepkg
-        -f --noconfirm"
-
-        cp "$WORK_DIR"/tailremote-*.pkg.tar.zst dist/
-
-        ls -lh dist/
-
-        '
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: linux-arch-x86_64
-        path: source/dist/tailremote-*.pkg.tar.zst
-        if-no-files-found: error
+      - name: Install Arch build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git cmake ninja pkgconf libdrm wayland wayland-protocols libpipewire libei wl-clipboard \
+            curl openssl bzip2 tar zstd python nodejs npm x264
+          npm install --prefix /opt/tailremote-esbuild --no-save --ignore-scripts "esbuild@${ESBUILD_VERSION}" terser@5.44.1
+          ESBUILD_BIN="/opt/tailremote-esbuild/node_modules/@esbuild/linux-x64/bin/esbuild"
+          [[ -x "$ESBUILD_BIN" ]] || { echo "::error::Pinned esbuild binary not found at $ESBUILD_BIN"; exit 1; }
+          ACTUAL_VER="$("$ESBUILD_BIN" --version)"
+          [[ "$ACTUAL_VER" == "$ESBUILD_VERSION" ]] || { echo "::error::Expected esbuild ${ESBUILD_VERSION}, got ${ACTUAL_VER}"; exit 1; }
+          ESBUILD_DIR=/opt/tailremote-esbuild
+          chmod -R a+rX /opt/tailremote-esbuild
+          echo "ESBUILD_PATH=$ESBUILD_BIN" >> "$GITHUB_ENV"
+          echo "TERSER_PATH=$ESBUILD_DIR/node_modules/.bin/terser" >> "$GITHUB_ENV"
+        working-directory: ${{ github.workspace }}
+      - name: Checkout automation
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: automation
+          persist-credentials: false
+      - name: Checkout clean source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: upstream
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Synchronize source and apply tested UI patch
+        run: |
+          python ../automation/ci/prepare_source.py --source . --tag "$RELEASE_TAG" --commit "$UPSTREAM_COMMIT" --patch ../automation/patches/plain-token-input.patch
+          node ../automation/tests/token-input.cjs .
+      - name: Build Arch package
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          PKGVER="${VERSION//-/_}"
+          useradd -m builder
+          WORK_DIR="/tmp/tailremote-arch-pkg"
+          mkdir -p "$WORK_DIR" dist
+          cp linux/packaging/arch/PKGBUILD linux/packaging/arch/tailremote.install "$WORK_DIR/"
+          sed -i "s/^pkgver=.*/pkgver=${PKGVER}/" "$WORK_DIR/PKGBUILD"
+          chown -R builder:builder "$WORK_DIR"
+          chmod -R a+rX "$PWD"
+          echo 'COMPRESSZST=(zstd -c -T0 -19 -)' >> /etc/makepkg.conf
+          su - builder -c "cd '$WORK_DIR' && TAILREMOTE_SRC_DIR='$PWD' ESBUILD_PATH='$ESBUILD_PATH' ESBUILD_VERSION='$ESBUILD_VERSION' makepkg -f --noconfirm"
+          cp "$WORK_DIR"/tailremote-*.pkg.tar.zst dist/
+          ls -lh dist/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-arch-x86_64
+          path: source/dist/tailremote-*.pkg.tar.zst
+          if-no-files-found: error
     permissions:
       contents: read
-    env: *id003
+    env:
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      UPSTREAM_COMMIT: ${{ needs.prepare.outputs.commit }}
+      ESBUILD_VERSION: ${{ needs.prepare.outputs.esbuild }}
     defaults:
       run:
         working-directory: source
@@ -204,29 +217,29 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     needs:
-    - prepare
-    - windows
-    - arch
+      - prepare
+      - windows
+      - arch
     if: needs.prepare.outputs.build == 'true'
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        persist-credentials: false
-    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-      with:
-        name: windows-x64-unsigned-packages
-        path: artifacts
-    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-      with:
-        name: linux-arch-x86_64
-        path: artifacts
-    - name: Publish only complete builds
-      env:
-        GH_TOKEN: ${{ github.token }}
-        RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-        UPSTREAM_COMMIT: ${{ needs.prepare.outputs.commit }}
-        AUTOMATION_COMMIT: ${{ github.sha }}
-      run: python ci/releases.py publish
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: windows-x64-unsigned-packages
+          path: artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: linux-arch-x86_64
+          path: artifacts
+      - name: Publish only complete builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          UPSTREAM_COMMIT: ${{ needs.prepare.outputs.commit }}
+          AUTOMATION_COMMIT: ${{ github.sha }}
+        run: python ci/releases.py publish
