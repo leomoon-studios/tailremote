@@ -10,6 +10,9 @@ import subprocess
 import sys
 
 UPSTREAM = "LewisOrton/tailremote"
+FORK = "leomoon-studios/tailremote"
+PATCHES = [Path("patches/plain-token-input.patch"), Path("patches/fork-updater.patch")]
+FORK_ASSETS = {patch.name for patch in PATCHES} | {"latest.json"}
 
 
 def api(path, method="GET", data=None, missing=False):
@@ -87,10 +90,10 @@ def check():
 def release_assets_complete(upstream, own):
     expected = {asset["name"] for asset in upstream.get("assets", [])}
     actual = {asset["name"] for asset in own.get("assets", [])}
-    return expected | {"plain-token-input.patch"} == actual
+    return expected | FORK_ASSETS == actual
 
 
-def prepare_assets(assets, version, upstream_names, patch):
+def prepare_assets(assets, version, upstream_names, patches):
     aliases = {
         **{f"TailRemote-{version}-{suffix}": f"TailRemote-{suffix}"
            for suffix in ("arm64.dmg", "arm64.zip", "arm64.tar.xz", "windows-x64-setup.exe", "windows-x64.zip")},
@@ -111,29 +114,69 @@ def prepare_assets(assets, version, upstream_names, patch):
     actual = {path.name for path in assets.iterdir() if path.is_file()}
     if actual != set(upstream_names):
         raise RuntimeError(f"Release assets differ from upstream: missing={set(upstream_names)-actual}, extra={actual-set(upstream_names)}")
-    shutil.copyfile(patch, assets / patch.name)
+    for patch in patches:
+        shutil.copyfile(patch, assets / patch.name)
+
+
+def write_update_manifest(assets, tag, repository):
+    if repository != FORK:
+        raise RuntimeError(f"Updater builds must be published in {FORK}")
+    version = tag.removeprefix("v")
+    arch = list(assets.glob(f"tailremote-{version}-*-x86_64.pkg.tar.zst"))
+    if len(arch) != 1:
+        raise RuntimeError("Expected exactly one versioned Arch update package")
+    base = f"https://github.com/{repository}/releases/download/{tag}/"
+
+    def entry(filename):
+        package = assets / filename
+        if not package.is_file() or package.stat().st_size == 0:
+            raise RuntimeError(f"Missing or empty update package: {filename}")
+        return {"version": version, "urls": [base + filename],
+                "sha256": hashlib.sha256(package.read_bytes()).hexdigest()}
+
+    manifest = {
+        "version": version,
+        "releaseUrl": f"https://github.com/{repository}/releases/tag/{tag}",
+        "notes": f"TailRemote {version}: standard token input and fork updates.",
+        "platforms": {
+            "windows-x64-setup": entry(f"TailRemote-{version}-windows-x64-setup.exe"),
+            "windows-x64": entry(f"TailRemote-{version}-windows-x64.zip"),
+            "macos-arm64": entry(f"TailRemote-{version}-arm64.zip"),
+            "linux-arch-x86_64": entry(arch[0].name),
+            "linux-deb-amd64": entry(f"tailremote_{version}_amd64.deb"),
+            "linux-deb-arm64": entry(f"tailremote_{version}_arm64.deb"),
+        },
+    }
+    # macOS can prefer its smaller xz archive while retaining the zip fallback.
+    xz = entry(f"TailRemote-{version}-arm64.tar.xz")
+    manifest["platforms"]["macos-arm64"].update(xzUrls=xz["urls"], xzSha256=xz["sha256"])
+    (assets / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return manifest
 
 
 def publish():
     repository, tag = os.environ["GITHUB_REPOSITORY"], os.environ["RELEASE_TAG"]
     assets = Path("artifacts")
-    patch = Path("patches/plain-token-input.patch")
     upstream = api(f"repos/{UPSTREAM}/releases/tags/{tag}")
-    prepare_assets(assets, tag.removeprefix("v"), [asset["name"] for asset in upstream["assets"]], patch)
+    prepare_assets(assets, tag.removeprefix("v"), [asset["name"] for asset in upstream["assets"]], PATCHES)
+    write_update_manifest(assets, tag, repository)
     notes = Path("release-notes.md")
     notes.write_text(
         f"TailRemote {tag} with a standard token input preserving the entered value.\n\n"
         f"Upstream source: https://github.com/{UPSTREAM}/tree/{os.environ['UPSTREAM_COMMIT']}\n"
         f"Automation and patch: https://github.com/{repository}/tree/{os.environ['AUTOMATION_COMMIT']}\n\n"
-        "The attached patch is applied only during CI; upstream source remains unmodified.\n"
-        "Windows packages are unsigned; macOS packages are ad-hoc signed and not notarized. Install fork updates through your deployment tools; "
-        "the built-in updater still uses official upstream releases.\n", encoding="utf-8")
+        "The attached patches are applied only during CI; upstream source remains unmodified.\n"
+        "The built-in updater uses this fork's latest.json and patched packages, retaining checksum and platform signature verification.\n"
+        "Windows packages are unsigned; macOS packages are ad-hoc signed and not notarized.\n", encoding="utf-8")
     release = api(f"repos/{repository}/releases/tags/{tag}", missing=True)
     env = dict(os.environ, GH_REPO=repository)
     if release is None:
         subprocess.run(["gh", "release", "create", tag, "--verify-tag", "--draft",
                         "--title", f"TailRemote {tag} - leomoon-studios",
                         "--notes-file", str(notes)], check=True, env=env)
+    elif not release.get("draft"):
+        # Hide an existing release during replacement so latest.json never advertises partial uploads.
+        subprocess.run(["gh", "release", "edit", tag, "--draft=true"], check=True, env=env)
     files = [str(path) for path in assets.rglob("*") if path.is_file()]
     subprocess.run(["gh", "release", "upload", tag, *files, "--clobber"], check=True, env=env)
     subprocess.run(["gh", "release", "edit", tag, "--draft=false", "--prerelease=false",

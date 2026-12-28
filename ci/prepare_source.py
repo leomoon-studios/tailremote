@@ -8,8 +8,9 @@ def run(*arguments, cwd):
     subprocess.run(arguments, cwd=cwd, check=True)
 
 
-def prepare(source, tag, commit, patch):
-    source, patch = Path(source).resolve(), Path(patch).resolve()
+def prepare(source, tag, commit, patches):
+    source = Path(source).resolve()
+    patches = [Path(patch).resolve() for patch in patches]
     run("git", "config", "core.autocrlf", "false", cwd=source)
     run("git", "fetch", "--force", "--prune", "origin",
         "+refs/heads/upstream:refs/remotes/origin/upstream", cwd=source)
@@ -23,13 +24,15 @@ def prepare(source, tag, commit, patch):
     run("git", "reset", "--hard", commit, cwd=source)
     run("git", "checkout-index", "--all", "--force", cwd=source)
     run("git", "clean", "-fdx", cwd=source)
-    run("git", "apply", "--check", str(patch), cwd=source)
-    run("git", "apply", str(patch), cwd=source)
+    for patch in patches:
+        run("git", "apply", "--check", str(patch), cwd=source)
+        run("git", "apply", str(patch), cwd=source)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    for name in ("source", "tag", "commit", "patch"):
+    for name in ("source", "tag", "commit"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--patch", action="append", required=True)
     args = parser.parse_args()
     prepare(args.source, args.tag, args.commit, args.patch)

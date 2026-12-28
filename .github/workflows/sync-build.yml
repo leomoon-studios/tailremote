@@ -57,11 +57,13 @@ jobs:
           path: source
           fetch-depth: 0
           persist-credentials: false
-      - name: Synchronize source and apply tested UI patch
+      - name: Synchronize source and apply tested fork patches
         shell: pwsh
         run: |
-          python ../automation/ci/prepare_source.py --source . --tag "$env:RELEASE_TAG" --commit "$env:UPSTREAM_COMMIT" --patch ../automation/patches/plain-token-input.patch
+          python ../automation/ci/prepare_source.py --source . --tag "$env:RELEASE_TAG" --commit "$env:UPSTREAM_COMMIT" --patch ../automation/patches/plain-token-input.patch --patch ../automation/patches/fork-updater.patch
           if ($LASTEXITCODE -ne 0) { throw "Source preparation failed" }
+          python ../automation/tests/check-updater.py .
+          if ($LASTEXITCODE -ne 0) { throw "Updater patch regression failed" }
           node ../automation/tests/token-input.cjs .
           if ($LASTEXITCODE -ne 0) { throw "Token input regression failed" }
       - name: Cache Mbed TLS (Windows x64)
@@ -178,9 +180,10 @@ jobs:
           path: source
           fetch-depth: 0
           persist-credentials: false
-      - name: Synchronize source and apply tested UI patch
+      - name: Synchronize source and apply tested fork patches
         run: |
-          python ../automation/ci/prepare_source.py --source . --tag "$RELEASE_TAG" --commit "$UPSTREAM_COMMIT" --patch ../automation/patches/plain-token-input.patch
+          python ../automation/ci/prepare_source.py --source . --tag "$RELEASE_TAG" --commit "$UPSTREAM_COMMIT" --patch ../automation/patches/plain-token-input.patch --patch ../automation/patches/fork-updater.patch
+          python ../automation/tests/check-updater.py .
           node ../automation/tests/token-input.cjs .
       - name: Build Arch package
         env:
@@ -241,9 +244,10 @@ jobs:
           path: source
           fetch-depth: 0
           persist-credentials: false
-      - name: Synchronize source and apply tested UI patch
+      - name: Synchronize source and apply tested fork patches
         run: |
-          python ../automation/ci/prepare_source.py --source . --tag "$RELEASE_TAG" --commit "$UPSTREAM_COMMIT" --patch ../automation/patches/plain-token-input.patch
+          python ../automation/ci/prepare_source.py --source . --tag "$RELEASE_TAG" --commit "$UPSTREAM_COMMIT" --patch ../automation/patches/plain-token-input.patch --patch ../automation/patches/fork-updater.patch
+          python ../automation/tests/check-updater.py .
           node ../automation/tests/token-input.cjs .
       - name: Install Debian/Ubuntu build dependencies and pinned esbuild
         run: |
@@ -322,9 +326,10 @@ jobs:
           path: source
           fetch-depth: 0
           persist-credentials: false
-      - name: Synchronize source and apply tested UI patch
+      - name: Synchronize source and apply tested fork patches
         run: |
-          python ../automation/ci/prepare_source.py --source . --tag "$RELEASE_TAG" --commit "$UPSTREAM_COMMIT" --patch ../automation/patches/plain-token-input.patch
+          python ../automation/ci/prepare_source.py --source . --tag "$RELEASE_TAG" --commit "$UPSTREAM_COMMIT" --patch ../automation/patches/plain-token-input.patch --patch ../automation/patches/fork-updater.patch
+          python ../automation/tests/check-updater.py .
           node ../automation/tests/token-input.cjs .
       - name: Select newest stable Xcode
         id: xcode

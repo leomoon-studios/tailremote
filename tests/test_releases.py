@@ -1,5 +1,8 @@
 import importlib.util
 from pathlib import Path
+import hashlib
+import json
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -27,7 +30,7 @@ class ReleaseTests(unittest.TestCase):
             {'object': {'sha': 'head'}},
             {'object': {'sha': 'old'}},
             None,
-            {'draft': False, 'prerelease': False, 'assets': [{'name': 'app'}, {'name': 'plain-token-input.patch'}]},
+            {'draft': False, 'prerelease': False, 'assets': [{'name': name} for name in {'app'} | releases.FORK_ASSETS]},
         ]
         with patch.dict('os.environ', {'GITHUB_REPOSITORY': 'example/fork', 'FORCE_BUILD': 'false'}), patch.object(releases, 'api', side_effect=responses) as api, patch.object(releases, 'output') as output:
             releases.check()
@@ -51,7 +54,7 @@ class ReleaseTests(unittest.TestCase):
         upstream = {"assets": [{"name": "windows.exe"}, {"name": "macos.dmg"}]}
         own = {"assets": [{"name": "windows.exe"}, {"name": "plain-token-input.patch"}]}
         self.assertFalse(releases.release_assets_complete(upstream, own))
-        own["assets"].append({"name": "macos.dmg"})
+        own["assets"] += [{"name": name} for name in {"macos.dmg"} | releases.FORK_ASSETS]
         self.assertTrue(releases.release_assets_complete(upstream, own))
 
     def test_assets_match_upstream_and_checksums_match_fork_builds(self):
@@ -65,12 +68,50 @@ class ReleaseTests(unittest.TestCase):
             names += ["TailRemote-2.5.1-"+suffix for suffix in ("arm64.dmg", "arm64.zip", "arm64.tar.xz", "windows-x64-setup.exe", "windows-x64.zip")]
             for name in names:
                 (assets / name).write_bytes(b"patched build")
-            patch_file = root / "plain-token-input.patch"
-            patch_file.write_text("patch")
+            patch_files = [root / name for name in ("plain-token-input.patch", "fork-updater.patch")]
+            for patch_file in patch_files:
+                patch_file.write_text("patch")
             aliases = ["TailRemote-"+suffix for suffix in ("arm64.dmg", "arm64.zip", "arm64.tar.xz", "windows-x64-setup.exe", "windows-x64.zip")]
             aliases += ["tailremote-amd64.deb", "tailremote-arm64.deb", "tailremote-x86_64.pkg.tar.zst"]
             expected = names + aliases + [name+".sha256" for name in aliases] + ["SHA256SUMS.txt"]
-            releases.prepare_assets(assets, "2.5.1", expected, patch_file)
-            self.assertEqual({p.name for p in assets.iterdir()}, set(expected) | {patch_file.name})
+            releases.prepare_assets(assets, "2.5.1", expected, patch_files)
+            self.assertEqual({p.name for p in assets.iterdir()}, set(expected) | {p.name for p in patch_files})
             for name in aliases:
                 self.assertEqual((assets/(name+".sha256")).read_text(), hashlib.sha256(b"patched build").hexdigest()+"  "+name+"\n")
+
+    def test_previous_login_only_release_requires_rebuild(self):
+        upstream = {"assets": [{"name": "app"}]}
+        own = {"assets": [{"name": "app"}, {"name": "plain-token-input.patch"}]}
+        self.assertFalse(releases.release_assets_complete(upstream, own))
+
+    def test_manifest_targets_versioned_fork_packages_with_actual_checksums(self):
+        with tempfile.TemporaryDirectory() as directory:
+            assets = Path(directory)
+            names = ["tailremote-2.5.1-1-x86_64.pkg.tar.zst", "tailremote_2.5.1_amd64.deb", "tailremote_2.5.1_arm64.deb"]
+            names += ["TailRemote-2.5.1-" + suffix for suffix in
+                      ("arm64.zip", "arm64.tar.xz", "windows-x64-setup.exe", "windows-x64.zip")]
+            for name in names:
+                (assets / name).write_bytes(name.encode())
+            manifest = releases.write_update_manifest(assets, "v2.5.1", releases.FORK)
+            self.assertEqual(json.loads((assets / "latest.json").read_text()), manifest)
+            self.assertEqual(manifest["releaseUrl"], "https://github.com/leomoon-studios/tailremote/releases/tag/v2.5.1")
+            self.assertEqual(set(manifest["platforms"]), {
+                "windows-x64-setup", "windows-x64", "macos-arm64",
+                "linux-arch-x86_64", "linux-deb-amd64", "linux-deb-arm64"})
+            for entry in manifest["platforms"].values():
+                self.assertEqual(entry["version"], "2.5.1")
+                self.assertEqual(len(entry["urls"]), 1)
+                url = entry["urls"][0]
+                self.assertTrue(url.startswith("https://github.com/leomoon-studios/tailremote/releases/download/v2.5.1/"))
+                name = url.rsplit("/", 1)[-1]
+                self.assertEqual(entry["sha256"], hashlib.sha256((assets / name).read_bytes()).hexdigest())
+            macos = manifest["platforms"]["macos-arm64"]
+            self.assertTrue(macos["xzUrls"][0].endswith("TailRemote-2.5.1-arm64.tar.xz"))
+            self.assertEqual(macos["xzSha256"], hashlib.sha256((assets / "TailRemote-2.5.1-arm64.tar.xz").read_bytes()).hexdigest())
+            (assets / "TailRemote-2.5.1-windows-x64.zip").unlink()
+            with self.assertRaisesRegex(RuntimeError, "Missing or empty"):
+                releases.write_update_manifest(assets, "v2.5.1", releases.FORK)
+
+    def test_manifest_rejects_publication_to_a_different_repository(self):
+        with self.assertRaisesRegex(RuntimeError, "Updater builds must be published"):
+            releases.write_update_manifest(Path("unused"), "v2.5.1", "example/fork")

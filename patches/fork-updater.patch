@@ -1,0 +1,288 @@
+--- a/linux/src/host/tr_update.h
++++ b/linux/src/host/tr_update.h
+@@ -9,7 +9,7 @@
+ extern "C" {
+ #endif
+ 
+-#define TR_UPDATE_DEFAULT_URL "https://updates.tailremote.com/latest.json"
++#define TR_UPDATE_DEFAULT_URL "https://github.com/leomoon-studios/tailremote/releases/latest/download/latest.json"
+ 
+ typedef struct {
+     bool available;
+--- a/linux/src/host/tr_update.c
++++ b/linux/src/host/tr_update.c
+@@ -215,8 +215,8 @@
+ 
+ static bool is_trusted_pkg_url(const char *url) {
+     if (!tr_update_is_safe_url(url)) return false;
+-    return strncmp(url, "https://github.com/LewisOrton/tailremote/releases/download/", 59) == 0 ||
+-           strncmp(url, "https://dl.tailremote.com/releases/", 35) == 0;
++    static const char prefix[] = "https://github.com/leomoon-studios/tailremote/releases/download/";
++    return strncmp(url, prefix, sizeof(prefix) - 1) == 0;
+ }
+ 
+ static bool is_deb_platform(const char *platform_key) {
+@@ -384,7 +384,7 @@
+         snprintf(out->release_url, sizeof(out->release_url), "%s", rel_url);
+     } else {
+         snprintf(out->release_url, sizeof(out->release_url),
+-                 "https://github.com/LewisOrton/tailremote/releases/tag/v%s", norm_ver);
++                 "https://github.com/leomoon-studios/tailremote/releases/tag/v%s", norm_ver);
+     }
+ 
+     if (tr_jv_is_obj(linux_plat)) {
+@@ -441,11 +441,11 @@
+     } else if (is_deb) {
+         const char *deb_arch = strcmp(plat, "linux-deb-arm64") == 0 ? "arm64" : "amd64";
+         snprintf(url_buf, sizeof(url_buf),
+-                 "https://github.com/LewisOrton/tailremote/releases/download/v%s/tailremote_%s_%s.deb",
++                 "https://github.com/leomoon-studios/tailremote/releases/download/v%s/tailremote_%s_%s.deb",
+                  norm_ver, norm_ver, deb_arch);
+     } else {
+         snprintf(url_buf, sizeof(url_buf),
+-                 "https://github.com/LewisOrton/tailremote/releases/download/v%s/tailremote-%s-1-x86_64.pkg.tar.zst",
++                 "https://github.com/leomoon-studios/tailremote/releases/download/v%s/tailremote-%s-1-x86_64.pkg.tar.zst",
+                  norm_ver, norm_ver);
+     }
+ 
+--- a/linux/src/panel/tr_panel_state.c
++++ b/linux/src/panel/tr_panel_state.c
+@@ -696,7 +696,7 @@
+         snprintf(st->update_notes, sizeof(st->update_notes),
+                  "Native Wayland fractional scaling, PipeWire portal capture, and panel visual polish.");
+         snprintf(st->update_release_url, sizeof(st->update_release_url),
+-                 "https://github.com/LewisOrton/tailremote/releases/tag/v%s", preview_upd);
++                 "https://github.com/leomoon-studios/tailremote/releases/tag/v%s", preview_upd);
+     }
+ 
+     st->share_tab = TR_TAB_TAILSCALE;
+--- a/macos/Sources/TailRemote/Updater.swift
++++ b/macos/Sources/TailRemote/Updater.swift
+@@ -6,7 +6,7 @@
+     static let shared = AppUpdater()
+     static let didChangeNotification = Notification.Name("TailRemoteAppUpdaterDidChange")
+ 
+-    nonisolated static let manifestURL = URL(string: "https://updates.tailremote.com/latest.json")!
++    nonisolated static let manifestURL = URL(string: "https://github.com/leomoon-studios/tailremote/releases/latest/download/latest.json")!
+     private static let appBundleRequiredMessage = "Automatic updates are only available when running from TailRemote.app."
+ 
+     enum State: Equatable {
+--- a/windows/host/updater/Updater.h
++++ b/windows/host/updater/Updater.h
+@@ -7,7 +7,7 @@
+ 
+ namespace tv::updater {
+ 
+-inline constexpr const wchar_t* kManifestUrl = L"https://updates.tailremote.com/latest.json";
++inline constexpr const wchar_t* kManifestUrl = L"https://github.com/leomoon-studios/tailremote/releases/latest/download/latest.json";
+ 
+ struct UpdateInfo {
+     std::string version;
+@@ -123,7 +123,7 @@
+ // Verifies WinVerifyTrust signature and publisher pinning for an update binary.
+ bool verifyTrustedUpdateBinary(const std::wstring& filePath, const SignerIdentity& installedSelf);
+ 
+-// Checks https://updates.tailremote.com/latest.json for an update.
++// Checks https://github.com/leomoon-studios/tailremote/releases/latest/download/latest.json for an update.
+ CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
+                             const std::string& skippedVersion,
+                             const std::wstring& manifestUrlOverride = L"");
+--- a/linux/tests/test_update_check.c
++++ b/linux/tests/test_update_check.c
+@@ -99,17 +99,17 @@
+         "  \"platforms\": {"
+         "    \"linux-arch-x86_64\": {"
+         "      \"version\": \"2.2.0\","
+-        "      \"urls\": [\"https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst\"],"
++        "      \"urls\": [\"https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst\"],"
+         "      \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789ABCDEF\""
+         "    },"
+         "    \"linux-deb-amd64\": {"
+         "      \"version\": \"2.2.0\","
+-        "      \"urls\": [\"https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote_2.2.0_amd64.deb\"],"
++        "      \"urls\": [\"https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/tailremote_2.2.0_amd64.deb\"],"
+         "      \"sha256\": \"fedcba9876543210\""
+         "    },"
+         "    \"linux-deb-arm64\": {"
+         "      \"version\": \"2.2.1\","
+-        "      \"urls\": [\"https://dl.tailremote.com/releases/v2.2.1/tailremote_2.2.1_arm64.deb\"],"
++        "      \"urls\": [\"https://github.com/leomoon-studios/tailremote/releases/download/v2.2.1/tailremote_2.2.1_arm64.deb\"],"
+         "      \"sha256\": \"1122334455667788\""
+         "    }"
+         "  }"
+@@ -123,20 +123,20 @@
+     CHECK(strcmp(info.current, "2.1.0") == 0);
+     CHECK(strcmp(info.latest, "2.2.0") == 0);
+     CHECK(strcmp(info.notes, "Linux update notifications and bug fixes.") == 0);
+-    CHECK(strcmp(info.release_url, "https://github.com/LewisOrton/tailremote/releases/tag/v2.2.0") == 0);
+-    CHECK(strcmp(info.pkg_url, "https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst") == 0);
++    CHECK(strcmp(info.release_url, "https://github.com/leomoon-studios/tailremote/releases/tag/v2.2.0") == 0);
++    CHECK(strcmp(info.pkg_url, "https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst") == 0);
+     CHECK(strcmp(info.sha256, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") == 0);
+ 
+     CHECK(tr_update_parse_manifest_for_platform(full_json, strlen(full_json), "2.1.0", "linux-deb-amd64", &info));
+     CHECK(info.available == true);
+     CHECK(strcmp(info.latest, "2.2.0") == 0);
+-    CHECK(strcmp(info.pkg_url, "https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote_2.2.0_amd64.deb") == 0);
++    CHECK(strcmp(info.pkg_url, "https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/tailremote_2.2.0_amd64.deb") == 0);
+     CHECK(info.sha256[0] == '\0');
+ 
+     CHECK(tr_update_parse_manifest_for_platform(full_json, strlen(full_json), "2.2.0", "linux-deb-arm64", &info));
+     CHECK(info.available == true);
+     CHECK(strcmp(info.latest, "2.2.1") == 0);
+-    CHECK(strcmp(info.pkg_url, "https://dl.tailremote.com/releases/v2.2.1/tailremote_2.2.1_arm64.deb") == 0);
++    CHECK(strcmp(info.pkg_url, "https://github.com/leomoon-studios/tailremote/releases/download/v2.2.1/tailremote_2.2.1_arm64.deb") == 0);
+ 
+     /* Up-to-date and downgrade cases */
+     CHECK(tr_update_parse_manifest_for_platform(full_json, strlen(full_json), "2.2.0", "linux-arch-x86_64", &info));
+@@ -166,7 +166,7 @@
+         "{\"version\":\"2.2.0\",\"releaseUrl\":\"javascript:alert(1)\"}";
+     CHECK(tr_update_parse_manifest(unsafe_url_json, strlen(unsafe_url_json), "2.1.0", &info));
+     CHECK(info.available == true);
+-    CHECK(strcmp(info.release_url, "https://github.com/LewisOrton/tailremote/releases/tag/v2.2.0") == 0);
++    CHECK(strcmp(info.release_url, "https://github.com/leomoon-studios/tailremote/releases/tag/v2.2.0") == 0);
+ 
+     /* Malformed JSON & invalid manifests */
+     CHECK(!tr_update_parse_manifest("", 0, "2.1.0", &info));
+@@ -184,14 +184,14 @@
+     /* Arch: downloads into private mktemp -d, verifies sha256sum when provided, installs local file with pacman -U */
+     CHECK(tr_update_format_command_for_platform(
+         "2.2.0",
+-        "https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst?download=1",
++        "https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst?download=1",
+         good_sha,
+         "linux-arch-x86_64",
+         cmd, sizeof(cmd)));
+     CHECK(strstr(cmd, "d=$(mktemp -d)") != NULL);
+     CHECK(strstr(cmd, "trap 'rm -rf \"$d\"' EXIT") != NULL);
+     CHECK(strstr(cmd, "/tmp/tailremote") == NULL);
+-    CHECK(strstr(cmd, "f=\"$d/tailremote-2.2.0-1-x86_64.pkg.tar.zst\"; curl -fsSL -o \"$f\" 'https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst?download=1'") != NULL);
++    CHECK(strstr(cmd, "f=\"$d/tailremote-2.2.0-1-x86_64.pkg.tar.zst\"; curl -fsSL -o \"$f\" 'https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst?download=1'") != NULL);
+     CHECK(strstr(cmd, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") != NULL);
+     CHECK(strstr(cmd, "sha256sum -c -") != NULL);
+     CHECK(strstr(cmd, "sudo pacman -U \"$f\"") != NULL);
+@@ -209,15 +209,15 @@
+     CHECK(strstr(cmd, "sudo pacman -U \"$f\"") != NULL);
+ 
+     /* Single quote in pkg URL is rejected and falls back to canonical GitHub URL */
+-    CHECK(!tr_update_is_safe_url("https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/a'b.pkg.tar.zst"));
++    CHECK(!tr_update_is_safe_url("https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/a'b.pkg.tar.zst"));
+     CHECK(tr_update_format_command_for_platform(
+         "2.2.0",
+-        "https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/a'b.pkg.tar.zst",
++        "https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/a'b.pkg.tar.zst",
+         NULL,
+         "linux-arch-x86_64",
+         cmd, sizeof(cmd)));
+     CHECK(strstr(cmd, "a'b") == NULL);
+-    CHECK(strstr(cmd, "'https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst'") != NULL);
++    CHECK(strstr(cmd, "'https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst'") != NULL);
+ 
+     /* Untrusted / shell-injection pkg URL falls back to canonical GitHub URL */
+     CHECK(tr_update_format_command_for_platform(
+@@ -227,12 +227,12 @@
+         "linux-arch-x86_64",
+         cmd, sizeof(cmd)));
+     CHECK(strstr(cmd, "evil.example.com") == NULL);
+-    CHECK(strstr(cmd, "'https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst'") != NULL);
++    CHECK(strstr(cmd, "'https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst'") != NULL);
+ 
+     /* Debian/Ubuntu amd64: private mktemp -d + trusted URL + sha256sum + apt-get install */
+     CHECK(tr_update_format_command_for_platform(
+         "2.4.0",
+-        "https://dl.tailremote.com/releases/v2.4.0/tailremote_2.4.0_amd64.deb",
++        "https://github.com/leomoon-studios/tailremote/releases/download/v2.4.0/tailremote_2.4.0_amd64.deb",
+         good_sha,
+         "linux-deb-amd64",
+         cmd, sizeof(cmd)));
+@@ -240,7 +240,7 @@
+     CHECK(strstr(cmd, "trap 'rm -rf \"$d\"' EXIT") != NULL);
+     CHECK(strstr(cmd, "/tmp/tailremote") == NULL);
+     CHECK(strstr(cmd, "f=\"$d/tailremote-2.4.0-amd64.deb\"") != NULL);
+-    CHECK(strstr(cmd, "'https://dl.tailremote.com/releases/v2.4.0/tailremote_2.4.0_amd64.deb'") != NULL);
++    CHECK(strstr(cmd, "'https://github.com/leomoon-studios/tailremote/releases/download/v2.4.0/tailremote_2.4.0_amd64.deb'") != NULL);
+     CHECK(strstr(cmd, "sha256sum -c -") != NULL);
+     CHECK(strstr(cmd, "sudo apt-get install -y \"$f\"") != NULL);
+     CHECK(strstr(cmd, "systemctl --user daemon-reload") != NULL);
+@@ -258,8 +258,28 @@
+     CHECK(strstr(cmd, "d=$(mktemp -d)") != NULL);
+     CHECK(strstr(cmd, "/tmp/tailremote") == NULL);
+     CHECK(strstr(cmd, "f=\"$d/tailremote-2.4.0-arm64.deb\"") != NULL);
+-    CHECK(strstr(cmd, "'https://github.com/LewisOrton/tailremote/releases/download/v2.4.0/tailremote_2.4.0_arm64.deb'") != NULL);
++    CHECK(strstr(cmd, "'https://github.com/leomoon-studios/tailremote/releases/download/v2.4.0/tailremote_2.4.0_arm64.deb'") != NULL);
+     CHECK(strstr(cmd, "sudo apt-get install -y \"$f\"") != NULL);
++
++    /* Fork releases are trusted; upstream and lookalike repositories cannot supply updates. */
++    CHECK(tr_update_format_command_for_platform(
++        "2.4.0",
++        "https://github.com/leomoon-studios/tailremote/releases/download/v2.4.0/custom.deb",
++        good_sha, "linux-deb-amd64", cmd, sizeof(cmd)));
++    CHECK(strstr(cmd, "/custom.deb") != NULL);
++    const char *rejected_urls[] = {
++        "https://github.com/LewisOrton/tailremote/releases/download/v2.4.0/custom.deb",
++        "https://dl.tailremote.com/releases/v2.4.0/custom.deb",
++        "https://github.com/leomoon-studios/tailremote-evil/releases/download/v2.4.0/custom.deb",
++        "http://github.com/leomoon-studios/tailremote/releases/download/v2.4.0/custom.deb"
++    };
++    for (size_t i = 0; i < sizeof(rejected_urls) / sizeof(rejected_urls[0]); ++i) {
++        CHECK(tr_update_format_command_for_platform("2.4.0", rejected_urls[i], good_sha,
++                                                   "linux-deb-amd64", cmd, sizeof(cmd)));
++        CHECK(strstr(cmd, "/custom.deb") == NULL);
++        CHECK(strstr(cmd, "https://github.com/leomoon-studios/tailremote/releases/download/v2.4.0/tailremote_2.4.0_amd64.deb") != NULL);
++        CHECK(strstr(cmd, "sha256sum -c -") != NULL);
++    }
+ 
+     /* Default platform key is either a supported key or NULL on unsupported distros */
+     const char *plat = tr_update_platform_key();
+@@ -351,9 +371,9 @@
+     manifest_srv_ctx_t *ctx = (manifest_srv_ctx_t *)arg;
+     static const char kBody[] =
+         "{\"version\":\"9.9.9\",\"notes\":\"Web update test\",\"platforms\":{"
+-        "\"linux-arch-x86_64\":{\"version\":\"9.9.9\",\"urls\":[\"https://dl.tailremote.com/releases/v9.9.9/tailremote-9.9.9-1-x86_64.pkg.tar.zst\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
+-        "\"linux-deb-amd64\":{\"version\":\"9.9.9\",\"urls\":[\"https://dl.tailremote.com/releases/v9.9.9/tailremote_9.9.9_amd64.deb\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
+-        "\"linux-deb-arm64\":{\"version\":\"9.9.9\",\"urls\":[\"https://dl.tailremote.com/releases/v9.9.9/tailremote_9.9.9_arm64.deb\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}}}";
++        "\"linux-arch-x86_64\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/leomoon-studios/tailremote/releases/download/v9.9.9/tailremote-9.9.9-1-x86_64.pkg.tar.zst\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
++        "\"linux-deb-amd64\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/leomoon-studios/tailremote/releases/download/v9.9.9/tailremote_9.9.9_amd64.deb\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
++        "\"linux-deb-arm64\":{\"version\":\"9.9.9\",\"urls\":[\"https://github.com/leomoon-studios/tailremote/releases/download/v9.9.9/tailremote_9.9.9_arm64.deb\"],\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}}}";
+     while (!atomic_load(&ctx->stop)) {
+         struct pollfd pfd = { .fd = ctx->srv_fd, .events = POLLIN, .revents = 0 };
+         if (poll(&pfd, 1, 50) <= 0) continue;
+--- a/linux/tests/contracts/test_update_platform.c
++++ b/linux/tests/contracts/test_update_platform.c
+@@ -100,14 +100,14 @@
+         "{"
+         "  \"version\": \"2.5.0\","
+         "  \"notes\": \"Release notes preserved\","
+-        "  \"releaseUrl\": \"https://github.com/LewisOrton/tailremote/releases/tag/v2.5.0\","
++        "  \"releaseUrl\": \"https://github.com/leomoon-studios/tailremote/releases/tag/v2.5.0\","
+         "  \"platforms\": {"
+-        "    \"linux-arch-x86_64\": {\"version\": \"2.5.0\", \"urls\": [\"https://dl.tailremote.com/releases/v2.5.0/tailremote-2.5.0-1-x86_64.pkg.tar.zst\"], \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
+-        "    \"linux-rpm-x86_64\": {\"version\": \"2.5.9\", \"urls\": [\"https://dl.tailremote.com/releases/v2.5.9/tailremote.rpm\"], \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}"
++        "    \"linux-arch-x86_64\": {\"version\": \"2.5.0\", \"urls\": [\"https://github.com/leomoon-studios/tailremote/releases/download/v2.5.0/tailremote-2.5.0-1-x86_64.pkg.tar.zst\"], \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},"
++        "    \"linux-rpm-x86_64\": {\"version\": \"2.5.9\", \"urls\": [\"https://github.com/leomoon-studios/tailremote/releases/download/v2.5.9/tailremote.rpm\"], \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}"
+         "  }"
+         "}";
+     const char *trusted_arch_url =
+-        "https://github.com/LewisOrton/tailremote/releases/download/v2.5.0/tailremote-2.5.0-1-x86_64.pkg.tar.zst";
++        "https://github.com/leomoon-studios/tailremote/releases/download/v2.5.0/tailremote-2.5.0-1-x86_64.pkg.tar.zst";
+     const char *good_sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+ 
+     for (size_t i = 0; i < sizeof(k_unsupported) / sizeof(k_unsupported[0]); ++i) {
+@@ -118,7 +118,7 @@
+         PCHECK(strcmp(info.latest, "2.5.0") == 0);
+         PCHECK(strcmp(info.notes, "Release notes preserved") == 0);
+         PCHECK(strcmp(info.release_url,
+-                      "https://github.com/LewisOrton/tailremote/releases/tag/v2.5.0") == 0);
++                      "https://github.com/leomoon-studios/tailremote/releases/tag/v2.5.0") == 0);
+         PCHECK(info.pkg_url[0] == '\0');
+         PCHECK(info.sha256[0] == '\0');
+ 
+@@ -148,7 +148,7 @@
+     PCHECK(setenv("PATH", tmpdir, 1) == 0);
+ 
+     const char *trusted_url =
+-        "https://github.com/LewisOrton/tailremote/releases/download/v2.5.0/tailremote-2.5.0-1-x86_64.pkg.tar.zst";
++        "https://github.com/leomoon-studios/tailremote/releases/download/v2.5.0/tailremote-2.5.0-1-x86_64.pkg.tar.zst";
+     PCHECK(!tr_update_launch_terminal_for_platform("2.5.0", trusted_url, NULL, NULL));
+     PCHECK(!tr_update_launch_terminal_for_platform("2.5.0", trusted_url, NULL, ""));
+     PCHECK(!tr_update_launch_terminal_for_platform("2.5.0", trusted_url, NULL, "linux-rpm-x86_64"));
