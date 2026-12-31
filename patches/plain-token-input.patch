@@ -1,3 +1,51 @@
+diff --git c/linux/src/host/tr_host.c i/linux/src/host/tr_host.c
+index d1855a6..81b0c90 100644
+--- c/linux/src/host/tr_host.c
++++ i/linux/src/host/tr_host.c
+@@ -396,10 +396,8 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
+         if (tr_settings_is_valid_direct_port((int)ds.port, cfg->port)) {
+             host->direct_port = ds.port;
+         }
+-        if (tr_host_is_short_direct_token(ds.token)) {
++        if (ds.token[0] != '\0') {
+             snprintf(host->direct_token, sizeof(host->direct_token), "%s", ds.token);
+-        } else {
+-            replace_token = ds.token[0] != '\0';
+         }
+     }
+     if (cfg->direct_token && cfg->direct_token[0]) {
+diff --git c/linux/tests/contracts/test_direct_token_persistence.c i/linux/tests/contracts/test_direct_token_persistence.c
+index 7bc8c3d..3949c3d 100644
+--- c/linux/tests/contracts/test_direct_token_persistence.c
++++ i/linux/tests/contracts/test_direct_token_persistence.c
+@@ -226,7 +226,7 @@ static void test_preconfigured_token_and_ephemeral_fresh_setup(void) {
+     memset(&seed, 0, sizeof(seed));
+     seed.enabled = true;
+     seed.port = 7446;
+-    snprintf(seed.token, sizeof(seed.token), "ABCD23");
++    snprintf(seed.token, sizeof(seed.token), "abcDEF0123456789abcdef0123456789");
+     assert(tr_settings_save_direct(&seed));
+ 
+     tr_host_config_t normal_cfg;
+@@ -236,14 +236,16 @@ static void test_preconfigured_token_and_ephemeral_fresh_setup(void) {
+ 
+     tr_host_t *hn = tr_host_create(&normal_cfg);
+     assert(hn != NULL);
+-    assert(strcmp(tr_host_direct_token(hn), "ABCD23") == 0);
++    assert(strcmp(tr_host_direct_token(hn), "abcDEF0123456789abcdef0123456789") == 0);
++    assert(tr_host_direct_token_matches("abcDEF0123456789abcdef0123456789", tr_host_direct_token(hn)));
++    assert(!tr_host_direct_token_matches("ABCDEF0123456789abcdef0123456789", tr_host_direct_token(hn)));
+     tr_host_destroy(hn);
+ 
+     tr_direct_settings_t loaded;
+     tr_settings_load_direct(&loaded);
+     assert(loaded.has_enabled && loaded.enabled);
+     assert(loaded.port == 7446);
+-    assert(strcmp(loaded.token, "ABCD23") == 0);
++    assert(strcmp(loaded.token, "abcDEF0123456789abcdef0123456789") == 0);
+     assert(tr_settings_save_share_tab_is_direct(true));
+     assert(tr_settings_load_or_create_device_id(dev_id2, sizeof(dev_id2)));
+     assert(strcmp(dev_id1, dev_id2) == 0);
 diff --git c/macos/Sources/TailRemote/CLI.swift i/macos/Sources/TailRemote/CLI.swift
 index e10393d..7ef4fdd 100644
 --- c/macos/Sources/TailRemote/CLI.swift
