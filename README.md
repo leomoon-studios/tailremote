@@ -25,7 +25,7 @@ Each disposable source checkout force-fetches and hard-resets to the clean mirro
 
 Windows x64, Arch Linux x86_64, Debian amd64/arm64 and macOS arm64 builds must all succeed before publication. Release filenames, unversioned aliases and checksum files match the upstream release, plus plain-token-input.patch, fork-updater.patch and latest.json. Checksums are generated from our patched builds; publication stops if the asset sets differ. Assets are uploaded to a draft, then published as a final release with both patches and exact source/automation commit references. Rebuilding a published release temporarily returns it to draft during asset replacement. Conflicts and test/build failures stop publication. Failure notifications use normal GitHub Actions notification settings.
 
-The manual workflow has a force option for rebuilding the current release after changing the patch. Default is false. No additional personal access token or upstream signing credential is needed; repository-scoped workflow permissions are used.
+The manual workflow has a force option for rebuilding the current release after changing the patch. Default is false. Configure the repository secret `MIRROR_TOKEN` with a fine-grained personal access token belonging to an account with access to this repository, limited to this repository and granted Contents and Workflows read and write permissions. The mirror update needs Workflows permission when upstream changes workflow files, which the built-in Actions token cannot provide. If the token has an expiration date, replace it before it expires. Publication uses the built-in Actions token; no upstream signing credential is needed.
 
 ## Installation and updates
 

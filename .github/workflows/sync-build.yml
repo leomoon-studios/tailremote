@@ -38,9 +38,14 @@ jobs:
       - name: Check final release and synchronize mirror
         id: release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.MIRROR_TOKEN }}
           FORCE_BUILD: ${{ inputs.force || false }}
-        run: python ci/releases.py check
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::Set the MIRROR_TOKEN repository secret with Contents and Workflows read/write access.'
+            exit 1
+          fi
+          python ci/releases.py check
   windows:
     name: Build Windows x64
     runs-on: windows-latest
