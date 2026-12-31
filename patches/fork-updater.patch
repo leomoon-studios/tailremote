@@ -1,5 +1,5 @@
 diff --git i/linux/src/host/tr_update.c w/linux/src/host/tr_update.c
-index 2bec26a..e1da507 100644
+index 2bec26a..4b35f1e 100644
 --- i/linux/src/host/tr_update.c
 +++ w/linux/src/host/tr_update.c
 @@ -279,8 +279,8 @@ static bool normalize_sha256_hex(const char *raw, char out[65]) {
@@ -22,20 +22,23 @@ index 2bec26a..e1da507 100644
      }
  
      if (tr_jv_is_obj(linux_plat)) {
-@@ -509,11 +509,11 @@ bool tr_update_format_command_for_platform(const char *latest_version, const cha
+@@ -509,12 +509,12 @@ bool tr_update_format_command_for_platform(const char *latest_version, const cha
      } else if (is_deb) {
          const char *deb_arch = strcmp(plat, "linux-deb-arm64") == 0 ? "arm64" : "amd64";
          snprintf(url_buf, sizeof(url_buf),
 -                 "https://github.com/LewisOrton/tailremote/releases/download/v%s/tailremote_%s_%s.deb",
-+                 "https://github.com/leomoon-studios/tailremote/releases/download/v%s/tailremote_%s_%s.deb",
-                  norm_ver, norm_ver, deb_arch);
+-                 norm_ver, norm_ver, deb_arch);
++                 "https://github.com/leomoon-studios/tailremote/releases/download/v%s/tailremote-%s.deb",
++                 norm_ver, deb_arch);
      } else {
          snprintf(url_buf, sizeof(url_buf),
 -                 "https://github.com/LewisOrton/tailremote/releases/download/v%s/tailremote-%s-1-x86_64.pkg.tar.zst",
-+                 "https://github.com/leomoon-studios/tailremote/releases/download/v%s/tailremote-%s-1-x86_64.pkg.tar.zst",
-                  norm_ver, norm_ver);
+-                 norm_ver, norm_ver);
++                 "https://github.com/leomoon-studios/tailremote/releases/download/v%s/tailremote-x86_64.pkg.tar.zst",
++                 norm_ver);
      }
  
+     int n = 0;
 diff --git i/linux/src/host/tr_update.h w/linux/src/host/tr_update.h
 index ec08d5a..4fb44f8 100644
 --- i/linux/src/host/tr_update.h
@@ -104,7 +107,7 @@ index b3a6282..f671ff4 100644
      PCHECK(!tr_update_launch_terminal_for_platform("2.5.0", trusted_url, NULL, ""));
      PCHECK(!tr_update_launch_terminal_for_platform("2.5.0", trusted_url, NULL, "linux-rpm-x86_64"));
 diff --git i/linux/tests/test_update_check.c w/linux/tests/test_update_check.c
-index c2f1dc9..fb87adc 100644
+index c2f1dc9..ceb81fd 100644
 --- i/linux/tests/test_update_check.c
 +++ w/linux/tests/test_update_check.c
 @@ -99,17 +99,17 @@ static void test_manifest_parsing(void) {
@@ -189,7 +192,7 @@ index c2f1dc9..fb87adc 100644
          cmd, sizeof(cmd)));
      CHECK(strstr(cmd, "a'b") == NULL);
 -    CHECK(strstr(cmd, "'https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst'") != NULL);
-+    CHECK(strstr(cmd, "'https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst'") != NULL);
++    CHECK(strstr(cmd, "'https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/tailremote-x86_64.pkg.tar.zst'") != NULL);
  
      CHECK(tr_update_format_command_for_platform(
          "2.2.0",
@@ -198,7 +201,7 @@ index c2f1dc9..fb87adc 100644
          cmd, sizeof(cmd)));
      CHECK(strstr(cmd, "evil.example.com") == NULL);
 -    CHECK(strstr(cmd, "'https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst'") != NULL);
-+    CHECK(strstr(cmd, "'https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst'") != NULL);
++    CHECK(strstr(cmd, "'https://github.com/leomoon-studios/tailremote/releases/download/v2.2.0/tailremote-x86_64.pkg.tar.zst'") != NULL);
  
      CHECK(tr_update_format_command_for_platform(
          "2.4.0",
@@ -221,7 +224,7 @@ index c2f1dc9..fb87adc 100644
      CHECK(strstr(cmd, "/tmp/tailremote") == NULL);
      CHECK(strstr(cmd, "f=\"$d/tailremote-2.4.0-arm64.deb\"") != NULL);
 -    CHECK(strstr(cmd, "'https://github.com/LewisOrton/tailremote/releases/download/v2.4.0/tailremote_2.4.0_arm64.deb'") != NULL);
-+    CHECK(strstr(cmd, "'https://github.com/leomoon-studios/tailremote/releases/download/v2.4.0/tailremote_2.4.0_arm64.deb'") != NULL);
++    CHECK(strstr(cmd, "'https://github.com/leomoon-studios/tailremote/releases/download/v2.4.0/tailremote-arm64.deb'") != NULL);
      CHECK(strstr(cmd, "sudo apt-get install -y \"$f\"") != NULL);
  
 +    const char *rejected_urls[] = {

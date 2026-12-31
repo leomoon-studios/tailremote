@@ -93,6 +93,12 @@ def release_assets_complete(upstream, own):
     return expected | FORK_ASSETS == actual
 
 
+def versioned_assets(version):
+    return {f"TailRemote-{version}-{suffix}" for suffix in
+            ("arm64.dmg", "arm64.zip", "arm64.tar.xz", "windows-x64-setup.exe", "windows-x64.zip")} | {
+                f"tailremote_{version}_{arch}.deb" for arch in ("amd64", "arm64")}
+
+
 def prepare_assets(assets, version, upstream_names, patches):
     aliases = {
         **{f"TailRemote-{version}-{suffix}": f"TailRemote-{suffix}"
@@ -100,20 +106,29 @@ def prepare_assets(assets, version, upstream_names, patches):
         f"tailremote_{version}_amd64.deb": "tailremote-amd64.deb",
         f"tailremote_{version}_arm64.deb": "tailremote-arm64.deb",
     }
-    arch = list(assets.glob("tailremote-*-x86_64.pkg.tar.zst"))
+    arch = [path for path in assets.iterdir() if path.is_file() and re.fullmatch(
+        rf"tailremote-{re.escape(version)}-[0-9]+-x86_64[.]pkg[.]tar[.]zst", path.name)]
     if len(arch) != 1:
         raise RuntimeError("Expected exactly one versioned Arch package")
     aliases[arch[0].name] = "tailremote-x86_64.pkg.tar.zst"
     originals = sorted(path for path in assets.iterdir() if path.is_file())
+    expected_originals = versioned_assets(version) | {arch[0].name}
+    if {path.name for path in originals} != expected_originals:
+        raise RuntimeError("Build artifacts do not match the expected versioned packages")
     for original, alias in aliases.items():
         shutil.copyfile(assets / original, assets / alias)
+    for original in originals:
+        if original.name not in upstream_names:
+            original.unlink()
     checksum = lambda path: hashlib.sha256(path.read_bytes()).hexdigest() + "  " + path.name + "\n"
-    (assets / "SHA256SUMS.txt").write_text("".join(checksum(path) for path in originals), encoding="utf-8")
+    checksum_packages = sorted(path for path in assets.iterdir() if path.is_file())
+    (assets / "SHA256SUMS.txt").write_text("".join(checksum(path) for path in checksum_packages), encoding="utf-8")
     for alias in aliases.values():
         (assets / (alias + ".sha256")).write_text(checksum(assets / alias), encoding="utf-8")
     actual = {path.name for path in assets.iterdir() if path.is_file()}
-    if actual != set(upstream_names):
-        raise RuntimeError(f"Release assets differ from upstream: missing={set(upstream_names)-actual}, extra={actual-set(upstream_names)}")
+    expected = set(upstream_names)
+    if actual != expected:
+        raise RuntimeError(f"Release assets differ from expected: missing={expected-actual}, extra={actual-expected}")
     for patch in patches:
         shutil.copyfile(patch, assets / patch.name)
 
@@ -122,10 +137,15 @@ def write_update_manifest(assets, tag, repository):
     if repository != FORK:
         raise RuntimeError(f"Updater builds must be published in {FORK}")
     version = tag.removeprefix("v")
-    arch = list(assets.glob(f"tailremote-{version}-*-x86_64.pkg.tar.zst"))
-    if len(arch) != 1:
-        raise RuntimeError("Expected exactly one versioned Arch update package")
     base = f"https://github.com/{repository}/releases/download/{tag}/"
+
+    def package(versioned, alias):
+        return versioned if (assets / versioned).is_file() else alias
+
+    arch = [path.name for path in assets.iterdir() if path.is_file() and re.fullmatch(
+        rf"tailremote-{re.escape(version)}-[0-9]+-x86_64[.]pkg[.]tar[.]zst", path.name)]
+    if len(arch) > 1:
+        raise RuntimeError("Expected at most one versioned Arch update package")
 
     def entry(filename):
         package = assets / filename
@@ -139,16 +159,16 @@ def write_update_manifest(assets, tag, repository):
         "releaseUrl": f"https://github.com/{repository}/releases/tag/{tag}",
         "notes": f"TailRemote {version}: standard token input and fork updates.",
         "platforms": {
-            "windows-x64-setup": entry(f"TailRemote-{version}-windows-x64-setup.exe"),
-            "windows-x64": entry(f"TailRemote-{version}-windows-x64.zip"),
-            "macos-arm64": entry(f"TailRemote-{version}-arm64.zip"),
-            "linux-arch-x86_64": entry(arch[0].name),
-            "linux-deb-amd64": entry(f"tailremote_{version}_amd64.deb"),
-            "linux-deb-arm64": entry(f"tailremote_{version}_arm64.deb"),
+            "windows-x64-setup": entry(package(f"TailRemote-{version}-windows-x64-setup.exe", "TailRemote-windows-x64-setup.exe")),
+            "windows-x64": entry(package(f"TailRemote-{version}-windows-x64.zip", "TailRemote-windows-x64.zip")),
+            "macos-arm64": entry(package(f"TailRemote-{version}-arm64.zip", "TailRemote-arm64.zip")),
+            "linux-arch-x86_64": entry(arch[0] if arch else "tailremote-x86_64.pkg.tar.zst"),
+            "linux-deb-amd64": entry(package(f"tailremote_{version}_amd64.deb", "tailremote-amd64.deb")),
+            "linux-deb-arm64": entry(package(f"tailremote_{version}_arm64.deb", "tailremote-arm64.deb")),
         },
     }
     # macOS can prefer its smaller xz archive while retaining the zip fallback.
-    xz = entry(f"TailRemote-{version}-arm64.tar.xz")
+    xz = entry(package(f"TailRemote-{version}-arm64.tar.xz", "TailRemote-arm64.tar.xz"))
     manifest["platforms"]["macos-arm64"].update(xzUrls=xz["urls"], xzSha256=xz["sha256"])
     (assets / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
