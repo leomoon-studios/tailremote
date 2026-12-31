@@ -15,7 +15,7 @@ const code = source.slice(source.indexOf('export function initConnectionAuth'))
 const nodes = new Map();
 function node(id) {
   if (!nodes.has(id)) nodes.set(id, {
-    value: '', hidden: false, disabled: false, textContent: '',
+    value: '', hidden: id === 'authForm', disabled: false, textContent: '',
     classList: { toggle() {}, add() {}, remove() {} },
     style: { removeProperty() {}, getPropertyValue() { return '0'; }, setProperty() {} },
     setAttribute() {}, removeAttribute() {}, focus() {},
@@ -31,6 +31,7 @@ const context = {
   document: { getElementById: node },
   window: { addEventListener() {}, visualViewport: null },
   MutationObserver: class { observe() {} },
+  AbortController,
   onLanguageChange() {}, t: key => key, setTimeout() {},
   api: async (url, method, payload) => submissions.push({url, method, payload}),
 };
@@ -45,7 +46,8 @@ vm.runInContext(code, context);
     assert.equal(node('authSubmit').disabled, false);
     await node('authForm').onsubmit({preventDefault() {}});
     assert.equal(submissions.at(-1).url, '/api/auth');
-    assert.equal(submissions.at(-1).payload.token, token);
+    assert.equal(submissions.at(-1).payload.method, 'code');
+    assert.equal(submissions.at(-1).payload.code, token);
   }
   const count = submissions.length;
   auth.showAuth();

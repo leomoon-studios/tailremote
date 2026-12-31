@@ -1,8 +1,64 @@
-diff --git i/web/index.html w/web/index.html
-index 5e0f85e..388f080 100644
---- i/web/index.html
-+++ w/web/index.html
-@@ -150,14 +150,8 @@
+diff --git c/macos/Sources/TailRemote/CLI.swift i/macos/Sources/TailRemote/CLI.swift
+index e10393d..7ef4fdd 100644
+--- c/macos/Sources/TailRemote/CLI.swift
++++ i/macos/Sources/TailRemote/CLI.swift
+@@ -338,7 +338,7 @@ enum TailRemoteCLI {
+                 }
+                 cfg.port = UInt16(port)
+             }
+-            if rotateToken || (cfg.enabled && !DirectNetworkConfig.isShortToken(cfg.token)) {
++            if rotateToken || (cfg.enabled && cfg.token.isEmpty) {
+                 cfg.token = DirectNetworkConfig.generateToken()
+             }
+             do {
+diff --git c/macos/Sources/TailRemote/DirectNetwork.swift i/macos/Sources/TailRemote/DirectNetwork.swift
+index 9f2ff89..5b2432c 100644
+--- c/macos/Sources/TailRemote/DirectNetwork.swift
++++ i/macos/Sources/TailRemote/DirectNetwork.swift
+@@ -77,7 +77,7 @@ struct DirectNetworkConfig: Equatable, Sendable {
+     }
+ 
+     static func tokenMatches(_ candidate: String, expected: String) -> Bool {
+-        isShortToken(expected) && constantTimeEqual(normalizeShortCandidate(candidate), expected)
++        isShortToken(expected) ? constantTimeEqual(normalizeShortCandidate(candidate), expected) : constantTimeEqual(candidate, expected)
+     }
+ 
+     static func constantTimeEqual(_ a: String, _ b: String) -> Bool {
+diff --git c/macos/Sources/TailRemote/HostController.swift i/macos/Sources/TailRemote/HostController.swift
+index 6170c78..be9451f 100644
+--- c/macos/Sources/TailRemote/HostController.swift
++++ i/macos/Sources/TailRemote/HostController.swift
+@@ -121,7 +121,7 @@ final class HostController {
+             }
+             next.port = port
+         }
+-        if rotateToken || (next.enabled && !DirectNetworkConfig.isShortToken(next.token)) {
++        if rotateToken || (next.enabled && next.token.isEmpty) {
+             next.token = DirectNetworkConfig.generateToken()
+         }
+         return next
+diff --git c/macos/Tests/HostHTTPServerTests/DirectShortTokenTests.swift i/macos/Tests/HostHTTPServerTests/DirectShortTokenTests.swift
+index c17d1bd..66ece4f 100644
+--- c/macos/Tests/HostHTTPServerTests/DirectShortTokenTests.swift
++++ i/macos/Tests/HostHTTPServerTests/DirectShortTokenTests.swift
+@@ -86,6 +86,12 @@ final class DirectShortTokenTests: XCTestCase {
+         return try client.response()
+     }
+ 
++    func testCustomTokenMatchesExactly() {
++        XCTAssertTrue(DirectNetworkConfig.tokenMatches("Mixed!case Long", expected: "Mixed!case Long"))
++        XCTAssertFalse(DirectNetworkConfig.tokenMatches("mixed!case Long", expected: "Mixed!case Long"))
++        XCTAssertFalse(DirectNetworkConfig.tokenMatches("", expected: ""))
++    }
++
+     func testShortTokenGenerationAndURLHelpers() {
+         let alphabet = Set("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+         for _ in 0..<64 {
+diff --git c/web/index.html i/web/index.html
+index afc22be..c8531ff 100644
+--- c/web/index.html
++++ i/web/index.html
+@@ -153,14 +153,8 @@
            <div id="connectionTitle" data-i18n="conn.connecting">Connecting to your desktop…</div>
            <div id="connectionSub" class="connectionSub" hidden></div>
            <form id="authForm" class="authForm" hidden>
@@ -19,11 +75,11 @@ index 5e0f85e..388f080 100644
              <p id="authError" class="authError" role="alert" hidden></p>
            </form>
            <form id="unlockForm" class="authForm" hidden>
-diff --git i/web/panels.js w/web/panels.js
-index 473b153..f3502f9 100644
---- i/web/panels.js
-+++ w/web/panels.js
-@@ -532,68 +532,29 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
+diff --git c/web/panels.js i/web/panels.js
+index 9ea2485..f66c77e 100644
+--- c/web/panels.js
++++ i/web/panels.js
+@@ -555,58 +555,20 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
    new MutationObserver(syncAuthViewport).observe(connection, {
      attributes: true, attributeFilter: ['hidden'], subtree: true,
    });
@@ -32,11 +88,10 @@ index 473b153..f3502f9 100644
 +  const authSubmit = $('authSubmit');
    let authPending = false;
 -  let authComposing = false;
--  let legacyToken = '';
+   let gate;
 -  const authReady = () => authForm.classList.toggle('pending', authPending);
--  const canSubmitAuth = () => !authPending && (Boolean(legacyToken) || authCells.every(cell => cell.value));
+-  const canSubmitAuth = () => !authPending && authCells.every(cell => cell.value);
 -  const editAuth = () => {
--    legacyToken = '';
 +  const authReady = () => {
 +    authForm.classList.toggle('pending', authPending);
 +    authSubmit.disabled = authPending || !authInput.value;
@@ -48,9 +103,11 @@ index 473b153..f3502f9 100644
 -  };
 -  const fillAuth = (text, index) => {
 -    editAuth();
--    const raw = text.trim();
--    if (/^[a-f0-9]{7,}$/i.test(raw)) legacyToken = raw;
--    const code = raw.replace(/[\s-]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+-    const code = text.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+-    if (code.length > 6) {
+-      resetCode(true);
+-      return;
+-    }
 -    if (code.length >= 6) index = 0;
 -    const chars = code.slice(0, 6 - index);
 -    for (let i = 0; i < chars.length; i++) authCells[index + i].value = chars[i];
@@ -86,44 +143,38 @@ index 473b153..f3502f9 100644
 -      }
 -    };
 -  });
-   const showAuth = (invalid = false) => {
-     showConnection(t('conn.authPlaceholder'));
+   const resetCode = invalid => {
      authForm.reset();
--    legacyToken = '';
-     authForm.hidden = false;
-     $('authError').textContent = '';
-     $('authError').hidden = true;
-     authForm.classList.toggle('invalid', Boolean(invalid));
--    for (const cell of authCells) cell.setAttribute('aria-invalid', String(Boolean(invalid)));
-+    authInput.setAttribute('aria-invalid', String(Boolean(invalid)));
-     authReady();
--    setTimeout(() => authCells[0].focus(), 0);
-+    setTimeout(() => authInput.focus(), 0);
+     authForm.classList.remove('invalid');
+@@ -614,8 +576,9 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
+       void authForm.offsetWidth;
+       authForm.classList.add('invalid');
+     }
+-    for (const cell of authCells) cell.setAttribute('aria-invalid', String(invalid));
+-    authCells[0].focus();
++    authInput.setAttribute('aria-invalid', String(invalid));
++    authReady();
++    authInput.focus();
    };
-   onLanguageChange(() => {
-     if (!authForm.hidden) $('connectionTitle').textContent = t('conn.authPlaceholder');
-@@ -601,14 +562,13 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
-   });
-   authForm.onsubmit = async (event) => {
+   const showDenied = () => {
+     $('authError').textContent = t('conn.denied');
+@@ -693,9 +656,9 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
+   window.addEventListener('pagehide', () => gate?.abort());
+   authForm.onsubmit = async event => {
      event.preventDefault();
--    if (authPending || (!legacyToken && !authCells.every(cell => cell.value))) return;
--    const token = legacyToken || authCells.map(cell => cell.value).join('');
+-    if (!canSubmitAuth()) return;
 +    if (authPending || !authInput.value) return;
-+    const token = authInput.value;
+     const { signal } = gate;
+-    const code = authCells.map(cell => cell.value).join('');
++    const code = authInput.value;
      authPending = true;
      authReady();
      try {
-       await api('/api/auth', 'POST', { token });
-       authForm.reset();
--      legacyToken = '';
-       showConnection(t('conn.connecting'));
-       await load();
-     } catch {
-diff --git i/web/style.css w/web/style.css
-index 3e3123b..8c3071b 100644
---- i/web/style.css
-+++ w/web/style.css
-@@ -276,36 +276,15 @@ body.view-mode {
+diff --git c/web/style.css i/web/style.css
+index b11df80..4d07a1b 100644
+--- c/web/style.css
++++ i/web/style.css
+@@ -290,36 +290,15 @@ body.view-mode {
  .connectionCard:has(.authForm:not([hidden])) .connectionBadge,
  .connectionCard:has(.authForm:not([hidden])) .connectionBrand span { display: none; }
  .connectionCard:has(.authForm:not([hidden])) .connectionBrand img { width: 40px; height: 40px; border-radius: 10px; }
@@ -163,7 +214,7 @@ index 3e3123b..8c3071b 100644
  #unlockSubmit {
    min-height: 44px;
    background: #2563eb;
-@@ -316,7 +295,9 @@ body.view-mode {
+@@ -330,7 +309,9 @@ body.view-mode {
    font-weight: 600;
    border-radius: 999px;
  }
@@ -173,7 +224,7 @@ index 3e3123b..8c3071b 100644
  #unlockSubmit:hover:not(:disabled) {
    background: #1d4ed8;
    border-color: #60a5fa;
-@@ -326,6 +307,7 @@ body.view-mode {
+@@ -340,6 +321,7 @@ body.view-mode {
    font-size: 12px;
    color: #fca5a5;
  }
@@ -181,7 +232,7 @@ index 3e3123b..8c3071b 100644
  #unlockInput {
    box-sizing: border-box;
    width: 100%;
-@@ -338,7 +320,9 @@ body.view-mode {
+@@ -352,7 +334,9 @@ body.view-mode {
    font: inherit;
    outline: none;
  }
@@ -191,3 +242,41 @@ index 3e3123b..8c3071b 100644
  .authForm.invalid #unlockInput { border-color: #f87171; box-shadow: none; animation: authShake 0.28s ease; }
  .connectionActions {
    display: flex;
+diff --git c/windows/host/DirectNetwork.cpp i/windows/host/DirectNetwork.cpp
+index 6abab27..c59e302 100644
+--- c/windows/host/DirectNetwork.cpp
++++ i/windows/host/DirectNetwork.cpp
+@@ -139,7 +139,8 @@ std::string normalizeShortDirectCandidate(std::string_view candidate) {
+ }
+ 
+ bool directTokenMatches(std::string_view candidate, std::string_view expected) {
+-    return isShortDirectToken(expected) && constantTimeEqual(normalizeShortDirectCandidate(candidate), expected);
++    return isShortDirectToken(expected) ? constantTimeEqual(normalizeShortDirectCandidate(candidate), expected)
++                                        : constantTimeEqual(candidate, expected);
+ }
+ 
+ bool constantTimeEqual(std::string_view a, std::string_view b) {
+@@ -161,7 +162,6 @@ DirectConfig parseDirectConfig(JsonVal root, bool tailscaleInstalled) {
+     int port = sub.i32("port", int(DirectConfig::kDefaultPort));
+     cfg.port = isValidDirectPort(port) ? static_cast<uint16_t>(port) : DirectConfig::kDefaultPort;
+     cfg.token = sub.str("token");
+-    if (!isShortDirectToken(cfg.token)) cfg.token.clear();
+     return cfg;
+ }
+ 
+diff --git c/windows/tests/test_direct_network.cpp i/windows/tests/test_direct_network.cpp
+index 005674c..787efdc 100644
+--- c/windows/tests/test_direct_network.cpp
++++ i/windows/tests/test_direct_network.cpp
+@@ -380,6 +380,11 @@ int main() {
+     }
+ 
+     {
++        CHECK(directTokenMatches("Mixed!case Long", "Mixed!case Long"));
++        CHECK(!directTokenMatches("mixed!case Long", "Mixed!case Long"));
++        CHECK(!directTokenMatches("", ""));
++        auto longDoc = JsonDoc::parse(R"({"directNetwork":{"enabled":true,"token":"Mixed!case Long"}})");
++        CHECK(parseDirectConfig(longDoc.root(), false).token == "Mixed!case Long");
+         auto emptyDoc = JsonDoc::parse("{}");
+         auto unsetNoTS = parseDirectConfig(emptyDoc.root(), false);
+         CHECK(unsetNoTS.enabled);

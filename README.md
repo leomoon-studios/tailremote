@@ -1,12 +1,12 @@
 # TailRemote - leomoon-studios builds
 
-This fork restores one normal password-manager-friendly token input and points built-in updates at the patched releases in this fork. Tokens are submitted unchanged. Backend authentication, generated codes and rate limiting are unchanged.
+This fork restores one normal password-manager-friendly token input and points built-in updates at the patched releases in this fork. Tokens are submitted unchanged. Generated codes, approval flow and rate limiting follow upstream; Windows and macOS also retain support for existing custom tokens.
 
 ## Why this patch exists
 
 For unattended deployments, we want to configure a long, randomly generated token, store it in a password manager and enter it through the login form. Upstream v2.5.1's six-box form normalizes ordinary input to a six-character code; its long-token paste support accepts hexadecimal strings. Other custom tokens that the backend already accepts can be changed or truncated by the form.
 
-This patch replaces those boxes with a single masked input that submits the configured token unchanged, preserving its length, case and special characters. It supports password-manager autofill and paste without requiring the token in a URL. The host still determines which tokens are valid; the patch does not create tokens or change backend authentication, generated access codes or rate limiting.
+This patch replaces those boxes with a single masked input that submits the configured token unchanged, preserving its length, case and special characters. It supports password-manager autofill and paste without requiring the token in a URL. The patch preserves exact matching for existing custom tokens on Windows and macOS; generated access codes and rate limiting remain unchanged.
 
 Longer, randomly generated tokens can provide more resistance to guessing than short codes. Strength comes from length and randomness, not from hexadecimal encoding or special characters alone. The patch makes those existing custom tokens usable through the form; it does not make a predictable token strong.
 
