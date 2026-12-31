@@ -1,6 +1,6 @@
 # TailRemote - leomoon-studios builds
 
-This fork restores one normal password-manager-friendly token input and points built-in updates at the patched releases in this fork. Tokens are submitted unchanged. Generated codes, approval flow and rate limiting follow upstream; Windows and macOS also retain support for existing custom tokens.
+This fork restores one normal password-manager-friendly token input and points built-in updates at the patched releases in this fork. Tokens are submitted unchanged, and opening the login page does not automatically prompt the host for approval. Generated codes and rate limiting follow upstream; Windows and macOS also retain support for existing custom tokens.
 
 ## Why this patch exists
 

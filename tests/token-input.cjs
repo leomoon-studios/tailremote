@@ -39,6 +39,9 @@ vm.createContext(context);
 vm.runInContext(code, context);
 (async () => {
   const auth = context.initConnectionAuth({showConnection() {}, getHost: () => ({}), load: async () => {}});
+  auth.showAuth(true);
+  await Promise.resolve();
+  assert.equal(submissions.length, 0, 'opening the login page must not request host approval');
   for (const token of ['ABC123', 'MixedCaseWith123', 'Case!$%&*+0123', ' leading and trailing ', 'abcdef0123456789abcdef0123456789']) {
     auth.showAuth();
     node('authToken').value = token;

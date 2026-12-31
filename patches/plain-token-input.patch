@@ -76,7 +76,7 @@ index afc22be..c8531ff 100644
            </form>
            <form id="unlockForm" class="authForm" hidden>
 diff --git c/web/panels.js i/web/panels.js
-index 9ea2485..f66c77e 100644
+index 9ea2485..1a3587e 100644
 --- c/web/panels.js
 +++ i/web/panels.js
 @@ -555,58 +555,20 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
@@ -158,7 +158,13 @@ index 9ea2485..f66c77e 100644
    };
    const showDenied = () => {
      $('authError').textContent = t('conn.denied');
-@@ -693,9 +656,9 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
+@@ -688,14 +651,14 @@ export function initConnectionAuth({ showConnection, getHost, load }) {
+     gate = new AbortController();
+     authForm.hidden = false;
+     resetCode(false);
+-    if (visit) startApproval(gate.signal);
++    // Use the access code directly without prompting the host for approval.
+   };
    window.addEventListener('pagehide', () => gate?.abort());
    authForm.onsubmit = async event => {
      event.preventDefault();
