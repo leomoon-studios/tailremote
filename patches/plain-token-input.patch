@@ -14,6 +14,19 @@ index d1855a6..81b0c90 100644
          }
      }
      if (cfg->direct_token && cfg->direct_token[0]) {
+diff --git c/linux/tests/contracts/test_direct_share.c i/linux/tests/contracts/test_direct_share.c
+index b637070..2cbbd47 100644
+--- c/linux/tests/contracts/test_direct_share.c
++++ i/linux/tests/contracts/test_direct_share.c
+@@ -16,7 +16,7 @@ int main(void) {
+         tr_direct_settings_t ds = { .enabled = enabled, .port = 7455, .token = "0123456789abcdef" };
+         assert(tr_settings_save_direct(&ds));
+         tr_host_t *host = tr_host_create(&cfg);
+-        assert(host && tr_host_is_short_direct_token(tr_host_direct_token(host)));
++        assert(host && !strcmp(tr_host_direct_token(host), "0123456789abcdef"));
+         tr_settings_load_direct(&ds);
+         assert(ds.enabled == enabled && ds.port == 7455);
+         assert(!strcmp(ds.token, tr_host_direct_token(host)));
 diff --git c/linux/tests/contracts/test_direct_token_persistence.c i/linux/tests/contracts/test_direct_token_persistence.c
 index 7bc8c3d..3949c3d 100644
 --- c/linux/tests/contracts/test_direct_token_persistence.c
