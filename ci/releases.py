@@ -32,6 +32,22 @@ def final_release(release):
     return bool(release and not release.get("draft") and not release.get("prerelease"))
 
 
+def find_release(repository, tag):
+    release = api(f"repos/{repository}/releases/tags/{tag}", missing=True)
+    if release is not None:
+        return release
+    # GitHub's release-by-tag endpoint excludes drafts, even for their owner.
+    page = 1
+    while True:
+        releases = api(f"repos/{repository}/releases?per_page=100&page={page}")
+        for candidate in releases:
+            if candidate.get("tag_name") == tag:
+                return candidate
+        if len(releases) < 100:
+            return None
+        page += 1
+
+
 def commit_of(reference):
     obj = reference["object"]
     for _ in range(5):
@@ -178,18 +194,21 @@ def publish():
         "The attached patches are applied only during CI; upstream source remains unmodified.\n"
         "The built-in updater uses this fork's latest.json and patched packages, retaining checksum and platform signature verification.\n"
         "Windows packages are unsigned; macOS packages are ad-hoc signed and not notarized.\n", encoding="utf-8")
-    release = api(f"repos/{repository}/releases/tags/{tag}", missing=True)
+    release = find_release(repository, tag)
     env = dict(os.environ, GH_REPO=repository)
     if release is None:
         subprocess.run(["gh", "release", "create", tag, "--verify-tag", "--draft",
                         "--title", f"TailRemote {tag} - leomoon-studios",
                         "--notes-file", str(notes)], check=True, env=env)
+        release = find_release(repository, tag)
+        if release is None:
+            raise RuntimeError(f"Created release {tag} could not be found")
     elif not release.get("draft"):
         # Hide an existing release during replacement so latest.json never advertises partial uploads.
         subprocess.run(["gh", "release", "edit", tag, "--draft=true"], check=True, env=env)
     files = [str(path) for path in assets.rglob("*") if path.is_file()]
     subprocess.run(["gh", "release", "upload", tag, *files, "--clobber"], check=True, env=env)
-    current = api(f"repos/{repository}/releases/tags/{tag}")
+    current = api(f"repos/{repository}/releases/{release['id']}")
     desired = {Path(path).name for path in files}
     for stale in current.get("assets", []):
         if stale["name"] not in desired:

@@ -17,6 +17,13 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(releases.final_release(value))
         self.assertTrue(releases.final_release({"draft": False, "prerelease": False}))
 
+    def test_find_release_falls_back_to_paginated_drafts(self):
+        full_page = [{"tag_name": f"v0.0.{i}"} for i in range(100)]
+        draft = {"id": 42, "tag_name": "v2.6.1", "draft": True}
+        with patch.object(releases, "api", side_effect=[None, full_page, [draft]]) as api:
+            self.assertEqual(releases.find_release("example/fork", "v2.6.1"), draft)
+            self.assertEqual(api.call_args_list[-1].args[0], "repos/example/fork/releases?per_page=100&page=2")
+
     def test_commit_and_annotated_tags_resolve(self):
         self.assertEqual(releases.commit_of({"object": {"type": "commit", "sha": "abc"}}), "abc")
         with patch.object(releases, "api", return_value={"object": {"type": "commit", "sha": "abc"}}) as api:
@@ -130,12 +137,13 @@ class ReleaseTests(unittest.TestCase):
             try:
                 import os
                 os.chdir(root)
-                responses = [{"assets": []}, {"draft": False}, {"assets": [
+                responses = [{"assets": []}, {"assets": [
                     {"name": "tailremote-x86_64.pkg.tar.zst"},
                     {"name": "tailremote-2.6.1-1-x86_64.pkg.tar.zst"}]}]
                 env = {"GITHUB_REPOSITORY": releases.FORK, "RELEASE_TAG": "v2.6.1",
                        "UPSTREAM_COMMIT": "source", "AUTOMATION_COMMIT": "automation"}
                 with patch.dict(os.environ, env), patch.object(releases, "api", side_effect=responses), \
+                     patch.object(releases, "find_release", return_value={"draft": False, "id": 123}), \
                      patch.object(releases, "prepare_assets"), patch.object(releases, "write_update_manifest"), \
                      patch.object(releases.subprocess, "run") as run:
                     releases.publish()
