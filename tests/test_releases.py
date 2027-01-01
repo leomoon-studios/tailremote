@@ -30,12 +30,12 @@ class ReleaseTests(unittest.TestCase):
             {'object': {'sha': 'head'}},
             {'object': {'sha': 'old'}},
             None,
-            {'draft': False, 'prerelease': False, 'assets': [{'name': name} for name in {'app'} | releases.FORK_ASSETS]},
+            {'draft': False, 'prerelease': False, 'assets': [{'name': name} for name in (releases.versioned_assets('2.5.1') | {'tailremote-2.5.1-1-x86_64.pkg.tar.zst'} | {n + '.sha256' for n in releases.versioned_assets('2.5.1') | {'tailremote-2.5.1-1-x86_64.pkg.tar.zst'}} | {'SHA256SUMS.txt'} | releases.FORK_ASSETS)]},
         ]
         with patch.dict('os.environ', {'GITHUB_REPOSITORY': 'example/fork', 'FORCE_BUILD': 'false'}), patch.object(releases, 'api', side_effect=responses) as api, patch.object(releases, 'output') as output:
             releases.check()
             output.assert_called_once_with(build='false', tag='v2.5.1')
-            self.assertIn(unittest.mock.call('repos/example/fork/git/refs/heads/upstream', 'PATCH', {'sha': 'head', 'force': True}), api.call_args_list)
+            self.assertIn(unittest.mock.call('repos/example/fork/git/refs/heads/upstream', 'PATCH', {'sha': 'head', 'force': False}), api.call_args_list)
 
     def test_draft_release_is_rebuilt(self):
         import base64
@@ -50,74 +50,43 @@ class ReleaseTests(unittest.TestCase):
             releases.check()
             output.assert_called_once_with(build='true', tag='v2.5.1', version='2.5.1', commit='release', esbuild='0.28.2')
 
-    def test_incomplete_published_assets_do_not_skip_rebuild(self):
-        upstream = {"assets": [{"name": "windows.exe"}, {"name": "macos.dmg"}]}
-        own = {"assets": [{"name": "windows.exe"}, {"name": "plain-token-input.patch"}]}
-        self.assertFalse(releases.release_assets_complete(upstream, own))
-        own["assets"] += [{"name": name} for name in {"macos.dmg"} | releases.FORK_ASSETS]
-        self.assertTrue(releases.release_assets_complete(upstream, own))
-
-    def test_assets_match_upstream_and_checksums_match_fork_builds(self):
-        import tempfile
-        import hashlib
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            assets = root / "artifacts"
-            assets.mkdir()
-            names = ["tailremote-2.5.1-1-x86_64.pkg.tar.zst", "tailremote_2.5.1_amd64.deb", "tailremote_2.5.1_arm64.deb"]
-            names += ["TailRemote-2.5.1-"+suffix for suffix in ("arm64.dmg", "arm64.zip", "arm64.tar.xz", "windows-x64-setup.exe", "windows-x64.zip")]
-            for name in names:
-                (assets / name).write_bytes(b"patched build")
-            patch_files = [root / name for name in ("plain-token-input.patch", "fork-updater.patch")]
-            for patch_file in patch_files:
-                patch_file.write_text("patch")
-            aliases = ["TailRemote-"+suffix for suffix in ("arm64.dmg", "arm64.zip", "arm64.tar.xz", "windows-x64-setup.exe", "windows-x64.zip")]
-            aliases += ["tailremote-amd64.deb", "tailremote-arm64.deb", "tailremote-x86_64.pkg.tar.zst"]
-            expected = names + aliases + [name+".sha256" for name in aliases] + ["SHA256SUMS.txt"]
-            releases.prepare_assets(assets, "2.5.1", expected, patch_files)
-            self.assertEqual({p.name for p in assets.iterdir()}, set(expected) | {p.name for p in patch_files})
-            for name in aliases:
-                self.assertEqual((assets/(name+".sha256")).read_text(), hashlib.sha256(b"patched build").hexdigest()+"  "+name+"\n")
-
-    def test_upstream_261_assets_match_and_manifest_uses_available_packages(self):
+    def test_versioned_261_release_and_checksums(self):
         version = "2.6.1"
         arch = f"tailremote-{version}-1-x86_64.pkg.tar.zst"
-        originals = releases.versioned_assets(version) | {arch}
-        aliases = {"TailRemote-" + suffix for suffix in
-                   ("arm64.dmg", "arm64.zip", "arm64.tar.xz", "windows-x64-setup.exe", "windows-x64.zip")}
-        aliases |= {"tailremote-amd64.deb", "tailremote-arm64.deb", "tailremote-x86_64.pkg.tar.zst"}
-        upstream_names = aliases | {name + ".sha256" for name in aliases} | {"SHA256SUMS.txt"}
-        upstream_names |= {f"TailRemote-{version}-arm64.{suffix}" for suffix in ("dmg", "zip", "tar.xz")}
+        packages = releases.versioned_assets(version) | {arch}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             assets = root / "artifacts"
             assets.mkdir()
-            for name in originals:
+            for name in packages:
                 (assets / name).write_bytes(name.encode())
-            patch_files = [root / p.name for p in releases.PATCHES]
-            for path in patch_files:
+            patches = [root / p.name for p in releases.PATCHES]
+            for path in patches:
                 path.write_text("patch")
             (assets / "unexpected").write_text("unexpected")
             with self.assertRaisesRegex(RuntimeError, "Build artifacts"):
-                releases.prepare_assets(assets, version, upstream_names, patch_files)
+                releases.prepare_assets(assets, version, [], patches)
             (assets / "unexpected").unlink()
-            releases.prepare_assets(assets, version, upstream_names, patch_files)
+            releases.prepare_assets(assets, version, [], patches)
             manifest = releases.write_update_manifest(assets, "v" + version, releases.FORK)
-            self.assertEqual({p.name for p in assets.iterdir()}, upstream_names | releases.FORK_ASSETS)
-            self.assertTrue(manifest["platforms"]["windows-x64"]["urls"][0].endswith("/TailRemote-windows-x64.zip"))
-            self.assertTrue(manifest["platforms"]["linux-arch-x86_64"]["urls"][0].endswith("/tailremote-x86_64.pkg.tar.zst"))
-            self.assertEqual(manifest["platforms"]["linux-arch-x86_64"]["sha256"],
-                             hashlib.sha256((assets / "tailremote-x86_64.pkg.tar.zst").read_bytes()).hexdigest())
-            upstream = {"tag_name": "v" + version, "assets": [{"name": n} for n in upstream_names]}
-            own = {"assets": [{"name": p.name} for p in assets.iterdir()]}
+            expected = packages | {n + ".sha256" for n in packages} | {"SHA256SUMS.txt"} | releases.FORK_ASSETS
+            self.assertEqual({p.name for p in assets.iterdir()}, expected)
+            for name in packages:
+                digest = hashlib.sha256(name.encode()).hexdigest()
+                self.assertEqual((assets / (name + ".sha256")).read_text(), digest + "  " + name + "\n")
+                self.assertIn(digest + "  " + name + "\n", (assets / "SHA256SUMS.txt").read_text())
+            for item in manifest["platforms"].values():
+                name = item["urls"][0].rsplit("/", 1)[-1]
+                self.assertIn(name, packages)
+                self.assertIn(version, name)
+                self.assertEqual(item["sha256"], hashlib.sha256((assets / name).read_bytes()).hexdigest())
+            upstream = {"tag_name": "v" + version}
+            own = {"assets": [{"name": name} for name in expected]}
             self.assertTrue(releases.release_assets_complete(upstream, own))
-            own["assets"] = [a for a in own["assets"] if a["name"] != "tailremote-x86_64.pkg.tar.zst"]
+            own["assets"] = [a for a in own["assets"] if a["name"] != arch]
             self.assertFalse(releases.release_assets_complete(upstream, own))
-
-    def test_previous_login_only_release_requires_rebuild(self):
-        upstream = {"assets": [{"name": "app"}]}
-        own = {"assets": [{"name": "app"}, {"name": "plain-token-input.patch"}]}
-        self.assertFalse(releases.release_assets_complete(upstream, own))
+            own["assets"].append({"name": "tailremote-x86_64.pkg.tar.zst"})
+            self.assertFalse(releases.release_assets_complete(upstream, own))
 
     def test_manifest_targets_versioned_fork_packages_with_actual_checksums(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -150,3 +119,31 @@ class ReleaseTests(unittest.TestCase):
     def test_manifest_rejects_publication_to_a_different_repository(self):
         with self.assertRaisesRegex(RuntimeError, "Updater builds must be published"):
             releases.write_update_manifest(Path("unused"), "v2.5.1", "example/fork")
+
+    def test_rebuild_removes_obsolete_assets_while_release_is_draft(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            artifacts = root / "artifacts"
+            artifacts.mkdir()
+            (artifacts / "tailremote-2.6.1-1-x86_64.pkg.tar.zst").write_bytes(b"package")
+            old_cwd = Path.cwd()
+            try:
+                import os
+                os.chdir(root)
+                responses = [{"assets": []}, {"draft": False}, {"assets": [
+                    {"name": "tailremote-x86_64.pkg.tar.zst"},
+                    {"name": "tailremote-2.6.1-1-x86_64.pkg.tar.zst"}]}]
+                env = {"GITHUB_REPOSITORY": releases.FORK, "RELEASE_TAG": "v2.6.1",
+                       "UPSTREAM_COMMIT": "source", "AUTOMATION_COMMIT": "automation"}
+                with patch.dict(os.environ, env), patch.object(releases, "api", side_effect=responses), \
+                     patch.object(releases, "prepare_assets"), patch.object(releases, "write_update_manifest"), \
+                     patch.object(releases.subprocess, "run") as run:
+                    releases.publish()
+                    calls = [call.args[0] for call in run.call_args_list]
+                    self.assertIn(["gh", "release", "delete-asset", "v2.6.1",
+                                   "tailremote-x86_64.pkg.tar.zst", "--yes"], calls)
+                    self.assertEqual(calls[0][:4], ["gh", "release", "edit", "v2.6.1"])
+                    self.assertIn("--draft=true", calls[0])
+                    self.assertIn("--draft=false", calls[-1])
+            finally:
+                os.chdir(old_cwd)
