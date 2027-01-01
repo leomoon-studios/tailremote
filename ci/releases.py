@@ -207,9 +207,24 @@ def publish():
         # Hide an existing release during replacement so latest.json never advertises partial uploads.
         subprocess.run(["gh", "release", "edit", tag, "--draft=true"], check=True, env=env)
     files = [str(path) for path in assets.rglob("*") if path.is_file()]
-    subprocess.run(["gh", "release", "upload", tag, *files, "--clobber"], check=True, env=env)
+    existing = api(f"repos/{repository}/releases/{release['id']}")
+    existing_by_name = {asset["name"]: asset for asset in existing.get("assets", [])}
+    pending = []
+    for path in files:
+        digest = "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        if existing_by_name.get(Path(path).name, {}).get("digest") != digest:
+            pending.append(path)
+    if pending:
+        subprocess.run(["gh", "release", "upload", tag, *pending, "--clobber"], check=True, env=env)
     current = api(f"repos/{repository}/releases/{release['id']}")
     desired = {Path(path).name for path in files}
+    if not desired <= {asset["name"] for asset in current.get("assets", [])}:
+        raise RuntimeError("Release upload is incomplete; leaving release in draft")
+    digests = {asset["name"]: asset.get("digest") for asset in current.get("assets", [])}
+    for path in files:
+        digest = digests[Path(path).name]
+        if digest and digest != "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest():
+            raise RuntimeError(f"Release asset checksum differs: {Path(path).name}")
     for stale in current.get("assets", []):
         if stale["name"] not in desired:
             subprocess.run(["gh", "release", "delete-asset", tag, stale["name"], "--yes"], check=True, env=env)

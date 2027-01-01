@@ -137,9 +137,10 @@ class ReleaseTests(unittest.TestCase):
             try:
                 import os
                 os.chdir(root)
-                responses = [{"assets": []}, {"assets": [
+                current = {"assets": [
                     {"name": "tailremote-x86_64.pkg.tar.zst"},
-                    {"name": "tailremote-2.6.1-1-x86_64.pkg.tar.zst"}]}]
+                    {"name": "tailremote-2.6.1-1-x86_64.pkg.tar.zst"}]}
+                responses = [{"assets": []}, current, current]
                 env = {"GITHUB_REPOSITORY": releases.FORK, "RELEASE_TAG": "v2.6.1",
                        "UPSTREAM_COMMIT": "source", "AUTOMATION_COMMIT": "automation"}
                 with patch.dict(os.environ, env), patch.object(releases, "api", side_effect=responses), \
