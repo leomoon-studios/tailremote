@@ -197,12 +197,19 @@ def publish():
     release = find_release(repository, tag)
     env = dict(os.environ, GH_REPO=repository)
     if release is None:
-        subprocess.run(["gh", "release", "create", tag, "--verify-tag", "--draft",
-                        "--title", f"TailRemote {tag} - leomoon-studios",
-                        "--notes-file", str(notes)], check=True, env=env)
-        release = find_release(repository, tag)
-        if release is None:
-            raise RuntimeError(f"Created release {tag} could not be found")
+        # Verify the tag exists; never let release creation make a new tag at main.
+        api(f"repos/{repository}/git/ref/tags/{tag}")
+        # Use the returned ID immediately; a newly created draft may not yet
+        # appear in GitHub's release listing or release-by-tag endpoint.
+        release = api(f"repos/{repository}/releases", "POST", {
+            "tag_name": tag,
+            "name": f"TailRemote {tag} - leomoon-studios",
+            "body": notes.read_text(encoding="utf-8"),
+            "draft": True,
+            "prerelease": False,
+        })
+        if not release or not release.get("id"):
+            raise RuntimeError(f"Created release {tag} did not return an ID")
     elif not release.get("draft"):
         # Hide an existing release during replacement so latest.json never advertises partial uploads.
         subprocess.run(["gh", "release", "edit", tag, "--draft=true"], check=True, env=env)

@@ -156,3 +156,30 @@ class ReleaseTests(unittest.TestCase):
                     self.assertIn("--draft=false", calls[-1])
             finally:
                 os.chdir(old_cwd)
+
+    def test_new_draft_uses_creation_response_id(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "artifacts").mkdir()
+            package = root / "artifacts" / "package.zip"
+            package.write_bytes(b"package")
+            old_cwd = Path.cwd()
+            try:
+                import os
+                os.chdir(root)
+                uploaded = {"assets": [{"name": "package.zip"}]}
+                responses = [{"assets": []}, {"object": {"sha": "source"}},
+                             {"id": 123}, {"assets": []}, uploaded]
+                env = {"GITHUB_REPOSITORY": releases.FORK, "RELEASE_TAG": "v2.6.2",
+                       "UPSTREAM_COMMIT": "source", "AUTOMATION_COMMIT": "automation"}
+                with patch.dict(os.environ, env), patch.object(releases, "api", side_effect=responses) as api, \
+                     patch.object(releases, "find_release", return_value=None) as find, \
+                     patch.object(releases, "prepare_assets"), patch.object(releases, "write_update_manifest"), \
+                     patch.object(releases.subprocess, "run"):
+                    releases.publish()
+                    find.assert_called_once_with(releases.FORK, "v2.6.2")
+                    self.assertIn(unittest.mock.call(f"repos/{releases.FORK}/releases/123"), api.call_args_list)
+                    self.assertEqual(api.call_args_list[2].args[1], "POST")
+                    self.assertTrue(api.call_args_list[2].args[2]["draft"])
+            finally:
+                os.chdir(old_cwd)
